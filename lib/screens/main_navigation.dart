@@ -5,9 +5,10 @@ import 'package:provider/provider.dart';
 import '../models/reminder_item.dart';
 import '../providers/reminder_provider.dart';
 import '../providers/theme_provider.dart';
+import '../widgets/ingatin_logo.dart';
 import '../widgets/reminder_actions.dart';
 import 'deadline_screen.dart';
-import 'status_widget_screen.dart';
+import 'settings_screen.dart';
 import 'today_screen.dart';
 
 class MainNavigation extends StatefulWidget {
@@ -32,12 +33,7 @@ class _MainNavigationState extends State<MainNavigation> {
       appBar: AppBar(
         title: Row(
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(12)),
-              child: Icon(Icons.notifications_active, color: scheme.onPrimary),
-            ),
+            IngatInLogo(size: 40, background: scheme.primary, foreground: scheme.onPrimary),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -87,7 +83,7 @@ class _MainNavigationState extends State<MainNavigation> {
             label: 'Deadline',
             tooltip: urgent > 0 ? '$urgent deadline mendesak' : 'Deadline',
           ),
-          const NavigationDestination(icon: Icon(Icons.tune_outlined), selectedIcon: Icon(Icons.tune), label: 'Status'),
+          const NavigationDestination(icon: Icon(Icons.tune_outlined), selectedIcon: Icon(Icons.tune), label: 'Pengaturan'),
         ],
       ),
     );
@@ -110,7 +106,7 @@ class _MainNavigationState extends State<MainNavigation> {
     }
     return IndexedStack(
       index: index,
-      children: const [TodayScreen(), DeadlineScreen(), StatusWidgetScreen()],
+      children: const [TodayScreen(), DeadlineScreen(), SettingsScreen()],
     );
   }
 }

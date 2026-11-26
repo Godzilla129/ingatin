@@ -50,3 +50,11 @@ String whenText(DateTime when, {DateTime? now}) {
   if (days == -1) return 'Kemarin $clock';
   return '${DateFormat('EEE d MMM', 'id_ID').format(when)} $clock';
 }
+
+// whenText already says "Besok", so the countdown next to it gives hours instead of repeating the day.
+String focusCountdown(DateTime due, {DateTime? now}) {
+  final reference = now ?? DateTime.now();
+  final relative = relativeTime(due, now: reference);
+  if (!relative.text.startsWith('Besok')) return relative.text;
+  return 'Sisa ${due.difference(reference).inHours} jam';
+}

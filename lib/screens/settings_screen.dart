@@ -7,15 +7,16 @@ import '../services/battery_service.dart';
 import '../services/notification_service.dart';
 import '../services/widget_sync_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/theme_picker.dart';
 
-class StatusWidgetScreen extends StatefulWidget {
-  const StatusWidgetScreen({super.key});
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
 
   @override
-  State<StatusWidgetScreen> createState() => _StatusWidgetScreenState();
+  State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _StatusWidgetScreenState extends State<StatusWidgetScreen> {
+class _SettingsScreenState extends State<SettingsScreen> {
   final _battery = BatteryService();
   final _notifications = NotificationService.instance;
   late final AppLifecycleListener _lifecycle;
@@ -106,6 +107,8 @@ class _StatusWidgetScreenState extends State<StatusWidgetScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
+            const ThemePicker(),
+            const SizedBox(height: 12),
             Card(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),

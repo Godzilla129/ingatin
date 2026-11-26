@@ -21,18 +21,23 @@ Future<void> main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-  runApp(const IngatInApp());
+  // Loaded before the first frame so the app never flashes the default color.
+  final themeProvider = ThemeProvider();
+  await themeProvider.load();
+  runApp(IngatInApp(themeProvider: themeProvider));
 }
 
 class IngatInApp extends StatefulWidget {
-  const IngatInApp({super.key});
+  final ThemeProvider themeProvider;
+
+  const IngatInApp({super.key, required this.themeProvider});
 
   @override
   State<IngatInApp> createState() => _IngatInAppState();
 }
 
 class _IngatInAppState extends State<IngatInApp> with WidgetsBindingObserver {
-  final themeProvider = ThemeProvider();
+  late final ThemeProvider themeProvider = widget.themeProvider;
   late final ReminderProvider reminderProvider;
   final _dataChangedPort = ReceivePort();
   final _navigatorKey = GlobalKey<NavigatorState>();
@@ -54,11 +59,14 @@ class _IngatInAppState extends State<IngatInApp> with WidgetsBindingObserver {
     NotificationService.instance.onDataChanged = reminderProvider.reload;
     NotificationService.instance.onOpenReminder = _openReminder;
 
-    themeProvider.load();
+    themeProvider.addListener(_syncWidgetTheme);
+    _syncWidgetTheme();
     NotificationService.instance.requestPermissions();
     reminderProvider.load();
     _openLaunchReminder();
   }
+
+  void _syncWidgetTheme() => WidgetSyncService.syncTheme(themeProvider.color, themeProvider.mode);
 
   String? _lastOpened;
 
@@ -96,6 +104,7 @@ class _IngatInAppState extends State<IngatInApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    themeProvider.removeListener(_syncWidgetTheme);
     IsolateNameServer.removePortNameMapping(dataChangedPortName);
     _dataChangedPort.close();
     super.dispose();
@@ -114,8 +123,8 @@ class _IngatInAppState extends State<IngatInApp> with WidgetsBindingObserver {
           navigatorKey: _navigatorKey,
           debugShowCheckedModeBanner: false,
           themeMode: theme.mode,
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
+          theme: AppTheme.build(theme.color, Brightness.light),
+          darkTheme: AppTheme.build(theme.color, Brightness.dark),
           home: const MainNavigation(),
         ),
       ),

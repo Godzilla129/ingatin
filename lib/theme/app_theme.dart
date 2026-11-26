@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/time_text.dart';
+import 'app_palette.dart';
 
 // Status colors per mode, each checked at >= 4.5:1 on its own card and tinted chip.
 @immutable
@@ -78,42 +79,46 @@ class StatusColors extends ThemeExtension<StatusColors> {
 }
 
 class AppTheme {
-  static const indigo = Color(0xFF4F46E5);
-
-  static ThemeData light() => _theme(Brightness.light);
-  static ThemeData dark() => _theme(Brightness.dark);
-
-  static ThemeData _theme(Brightness brightness) {
+  static ThemeData build(AppColor color, Brightness brightness) {
     final dark = brightness == Brightness.dark;
-    final surface = dark ? const Color(0xFF1E293B) : Colors.white;
-    final scheme = ColorScheme.fromSeed(
-      seedColor: indigo,
-      brightness: brightness,
-      surface: surface,
+    final p = color.of(brightness);
+    final scheme = ColorScheme.fromSeed(seedColor: p.primary, brightness: brightness).copyWith(
+      primary: p.primary,
+      onPrimary: p.onPrimary,
+      primaryContainer: p.container,
+      onPrimaryContainer: p.onContainer,
+      secondaryContainer: p.container,
+      onSecondaryContainer: p.onContainer,
+      surface: p.surface,
+      onSurface: p.text,
+      onSurfaceVariant: p.muted,
+      outlineVariant: p.outline,
     );
+    final base = dark ? StatusColors.dark : StatusColors.light;
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: dark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-      extensions: [dark ? StatusColors.dark : StatusColors.light],
+      scaffoldBackgroundColor: p.background,
+      // Info follows the theme; danger, warning and success keep their meaning in every theme.
+      extensions: [base.copyWith(info: p.primary)],
       cardTheme: CardThemeData(
-        color: surface,
+        color: p.surface,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: scheme.outlineVariant),
+          side: BorderSide(color: p.outline),
         ),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
-        foregroundColor: scheme.onSurface,
+        foregroundColor: p.text,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface,
-        indicatorColor: scheme.primaryContainer,
+        backgroundColor: p.surface,
+        indicatorColor: p.container,
       ),
     );
   }

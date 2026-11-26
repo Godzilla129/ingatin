@@ -51,7 +51,7 @@ class FocusCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${whenText(current.scheduledAt)} · ${relativeTime(current.scheduledAt).text}',
+                  '${whenText(current.scheduledAt)} · ${focusCountdown(current.scheduledAt)}',
                   style: TextStyle(color: onPrimary, fontWeight: FontWeight.w600),
                 ),
               ],

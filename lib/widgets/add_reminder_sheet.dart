@@ -241,7 +241,7 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
       if (mounted) navigator.pop();
       if (!scheduledOk) {
         messenger.showSnackBar(const SnackBar(
-          content: Text('Tersimpan, tapi notifikasi gagal dijadwalkan. Cek tab Status.'),
+          content: Text('Tersimpan, tapi notifikasi gagal dijadwalkan. Cek tab Pengaturan.'),
         ));
       }
     } catch (_) {

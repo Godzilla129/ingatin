@@ -115,4 +115,10 @@ void main() {
     expect(provider.completedDeadlines().single.id, 4);
     expect(provider.nextDeadline?.id, 1);
   });
+
+  test('focus countdown does not repeat "Besok"', () {
+    final now = DateTime(2026, 11, 26, 20, 0);
+    expect(focusCountdown(DateTime(2026, 11, 27, 23, 0), now: now), 'Sisa 27 jam');
+    expect(focusCountdown(DateTime(2026, 11, 26, 20, 25), now: now), 'Sisa 25 menit');
+  });
 }

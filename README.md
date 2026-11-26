@@ -12,7 +12,8 @@ Unduh APK terbaru: <https://github.com/Godzilla129/ingatin/releases/latest/downl
 - Tombol "Tunda 15 menit" dan "Tandai selesai" langsung dari notifikasi, tanpa membuka aplikasi.
 - Geser kartu ke kanan untuk selesai, ke kiri untuk hapus (bisa diurungkan).
 - Widget layar utama Android berisi 3 pengingat terdekat yang belum selesai, ikut mode gelap.
-- Tab "Status" untuk mengecek izin notifikasi, alarm tepat waktu, alarm layar penuh, dan penghemat baterai.
+- 6 tema warna (Indigo, Pink, Peach, Lavender, Mint, Biru Langit) dengan mode terang, gelap, atau ikut HP. Widget ikut tema.
+- Tab "Pengaturan" untuk tema dan untuk mengecek izin notifikasi, alarm tepat waktu, alarm layar penuh, dan penghemat baterai.
 
 ## Menjalankan
 
@@ -56,8 +57,9 @@ storeFile=D:/path/ke/ingatin-release.jks
 |---|---|
 | `lib/models` | `ReminderItem` dan konstanta tipe |
 | `lib/services` | SQLite (`db_service`), notifikasi, sinkronisasi widget, status baterai |
-| `lib/providers` | State aplikasi (`ReminderProvider`) dan tema |
-| `lib/screens` | Tab Hari Ini, Deadline, Status, dan halaman pengingat yang dibuka dari notifikasi |
+| `lib/providers` | State aplikasi (`ReminderProvider`) dan pilihan tema (`ThemeProvider`) |
+| `lib/screens` | Tab Hari Ini, Deadline, Pengaturan, dan halaman pengingat yang dibuka dari notifikasi |
+| `lib/theme` | Palet 6 tema (`app_palette.dart`) dan `ThemeData` yang dibangun darinya |
 | `lib/widgets` | Kartu pengingat, kartu "Berikutnya", form tambah/ubah, komponen bersama |
 | `lib/utils` | Teks waktu relatif ("Sisa 25 menit", "Besok 08:00") |
 | `android/app/src/main/kotlin/IngatInWidgetProvider.kt` | Widget layar utama Android |
@@ -68,5 +70,7 @@ storeFile=D:/path/ke/ingatin-release.jks
 - Tiap pengingat memakai id notifikasi `id * 10 + offset`: 0 jadwal utama atau saat tenggat, 1 H-3, 2 H-1, 3 dua jam sebelum, 4 tunda.
 - Kanal notifikasi Android tidak bisa diubah setelah dibuat. Mengganti bunyi atau getar berarti membuat id kanal baru dan menghapus yang lama (lihat `NotificationService.init`).
 - Semua alarm dijadwalkan ulang setiap aplikasi dibuka, jadi pengingat lama ikut memakai pengaturan baru setelah update.
+- Palet tema diuji kontrasnya (WCAG AA, minimal 4,5:1) di `test/palette_test.dart`. Tema baru wajib lolos tes itu.
+- Widget membaca warna tema dari key `widget_mode` dan `widget_{l|d}_*` yang disimpan `WidgetSyncService.syncTheme`.
 - `MainActivity` memakai `showWhenLocked` agar alarm layar penuh tampil di atas layar kunci.
 - Widget layar utama dan tombol aksi di notifikasi saat ini baru untuk Android. Di iOS keduanya butuh widget extension dan kategori notifikasi di Xcode.

@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart' show Brightness, Color, ThemeMode;
 
 import '../models/reminder_item.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
 
 class WidgetRow {
   final String time;
@@ -45,6 +48,29 @@ class WidgetSyncService {
       meta: overdue ? 'Terlewat · $kind' : '$kind · ${item.priority}',
       alert: overdue || soon,
     );
+  }
+
+  static String _hex(Color color) => '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
+  // Colors live in their own keys so the background isolate, which syncs rows only, never resets them.
+  static Future<void> syncTheme(AppColor color, ThemeMode mode) async {
+    try {
+      await HomeWidget.saveWidgetData<String>('widget_mode', mode.name);
+      for (final (prefix, brightness, status) in [
+        ('l', Brightness.light, StatusColors.light),
+        ('d', Brightness.dark, StatusColors.dark),
+      ]) {
+        final p = color.of(brightness);
+        await HomeWidget.saveWidgetData<String>('widget_${prefix}_bg', _hex(p.surface));
+        await HomeWidget.saveWidgetData<String>('widget_${prefix}_text', _hex(p.text));
+        await HomeWidget.saveWidgetData<String>('widget_${prefix}_muted', _hex(p.muted));
+        await HomeWidget.saveWidgetData<String>('widget_${prefix}_accent', _hex(p.primary));
+        await HomeWidget.saveWidgetData<String>('widget_${prefix}_danger', _hex(status.danger));
+      }
+      await HomeWidget.updateWidget(name: 'IngatInWidgetProvider', iOSName: 'IngatInWidget');
+    } catch (error) {
+      debugPrint('Warna widget tidak diperbarui: $error');
+    }
   }
 
   // Returns false when no home-screen widget is installed for this platform build.
