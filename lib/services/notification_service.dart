@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'dart:ui' show Color, DartPluginRegistrant, IsolateNameServer;
 
 import 'package:flutter/foundation.dart';
