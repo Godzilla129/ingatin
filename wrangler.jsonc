@@ -2,6 +2,9 @@
 {
   "name": "ingatin",
   "compatibility_date": "2026-11-01",
+  // Only ingatin.codeinhub.my.id serves the page; keeps the dashboard choice from being undone on deploy.
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "directory": "./site"
   }
