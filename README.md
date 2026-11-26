@@ -27,10 +27,10 @@ flutter test
 Rilis dibuat otomatis oleh GitHub Actions (`.github/workflows/release.yml`).
 
 1. Naikkan `version` di `pubspec.yaml`. Angka setelah `+` harus selalu naik, misalnya `1.5.0+2` ke `1.6.0+3`.
-2. Tulis catatan rilis di `release-notes/<tag>.md`, misalnya `release-notes/v1.6.md`.
-3. Commit, lalu push tag: `git tag v1.6 && git push origin v1.6`.
+2. Tulis catatan rilis di `release-notes/<tag>.md`. Versi `1.6.0` menjadi tag `v1.6`, versi `1.6.1` menjadi `v1.6.1`.
+3. Commit dan push ke `main`.
 
-Workflow membangun APK, menandatanganinya dengan kunci rilis, lalu menerbitkannya sebagai `IngatIn.apk` di GitHub Releases. Butuh dua secret di Settings > Secrets and variables > Actions:
+Workflow membuat tag, membangun APK, menandatanganinya dengan kunci rilis, lalu menerbitkannya sebagai `IngatIn.apk` di GitHub Releases. Versi yang sudah punya rilis dilewati, jadi push berikutnya tidak membuat rilis ganda. Butuh dua secret di Settings > Secrets and variables > Actions:
 
 | Secret | Isi |
 |---|---|

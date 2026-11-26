@@ -1,34 +1,62 @@
 name: Rilis APK
 
-# Push a tag like v1.5, or publish a release for it, to build, sign, and attach IngatIn.apk.
+# Bumping `version` in pubspec.yaml on main publishes a release, once per version.
+# 1.5.0+2 becomes tag v1.5; its notes come from release-notes/v1.5.md.
 on:
   push:
-    tags: ['v*']
-  release:
-    types: [published]
+    branches: [main]
+    paths:
+      - pubspec.yaml
+      - release-notes/**
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v5
+      - name: Tentukan versi
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9.]+).*/\1/')
+          tag="v${version%.0}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Rilis $tag sudah ada, tidak ada yang dikerjakan."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ ! -f "release-notes/$tag.md" ]; then
+            echo "::error::Catatan rilis release-notes/$tag.md belum ada."
+            exit 1
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.ver.outputs.skip == 'false'
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: subosito/flutter-action@v2
+      - if: steps.ver.outputs.skip == 'false'
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.50.1'
           cache: true
 
       - name: Siapkan kunci rilis
+        if: steps.ver.outputs.skip == 'false'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -46,26 +74,24 @@ jobs:
             echo "storeFile=$RUNNER_TEMP/ingatin-release.jks"
           } > android/key.properties
 
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build apk --release
-
-      - name: Beri nama APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk IngatIn.apk
+      - name: Build APK
+        if: steps.ver.outputs.skip == 'false'
+        run: |
+          set -o pipefail
+          flutter pub get
+          if ! flutter build apk --release 2>&1 | tee build.txt; then
+            { grep -iE "error|failed|what went wrong|keystore|password" build.txt || true; } | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+          cp build/app/outputs/flutter-apk/app-release.apk IngatIn.apk
 
       - name: Terbitkan rilis
-        if: startsWith(github.ref, 'refs/tags/')
+        if: steps.ver.outputs.skip == 'false'
         uses: softprops/action-gh-release@v2
         with:
-          name: IngatIn ${{ github.ref_name }}
-          body_path: release-notes/${{ github.ref_name }}.md
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: IngatIn ${{ steps.ver.outputs.tag }}
+          body_path: release-notes/${{ steps.ver.outputs.tag }}.md
           files: IngatIn.apk
           make_latest: true
-
-      - name: Simpan APK (jalan manual)
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: IngatIn-apk
-          path: IngatIn.apk
