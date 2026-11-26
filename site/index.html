@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IngatIn: pengingat jadwal dan deadline untuk Android</title>
+<meta name="description" content="IngatIn mengingatkan kegiatan harian dan deadline tugas. Pengingat penting berbunyi seperti alarm sampai kamu menanggapinya.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%234F46E5'/%3E%3Cg transform='translate(4.2 4.2) scale(.65)'%3E%3Cpath fill='%23fff' d='M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32L13.5,4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #F8FAFC;
+    --surface: #FFFFFF;
+    --border: #E2E8F0;
+    --text: #0F172A;
+    --muted: #475569;
+    --brand: #4F46E5;
+    --brand-text: #4338CA;
+    --on-brand: #FFFFFF;
+    --danger: #BE123C;
+    --focus: #4338CA;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0F172A;
+      --surface: #1E293B;
+      --border: #334155;
+      --text: #F1F5F9;
+      --muted: #CBD5E1;
+      --brand: #A5B4FC;
+      --brand-text: #A5B4FC;
+      --on-brand: #1E1B4B;
+      --danger: #FDA4AF;
+      --focus: #C7D2FE;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 20px 56px; }
+  a { color: var(--brand-text); }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 8px; }
+
+  .app { display: flex; align-items: center; gap: 16px; }
+  .app svg { width: 64px; height: 64px; flex: none; }
+  .app h1 { margin: 0; font-size: 2rem; line-height: 1.15; }
+  .app p { margin: 2px 0 0; color: var(--muted); }
+
+  .lead { font-size: 1.15rem; margin: 28px 0 24px; }
+
+  .download {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    min-height: 56px; padding: 14px 24px;
+    background: var(--brand); color: var(--on-brand);
+    border-radius: 14px; text-decoration: none; font-weight: 700; font-size: 1.1rem;
+  }
+  .download:hover { filter: brightness(1.08); }
+  .download svg { width: 22px; height: 22px; }
+  .meta { margin: 10px 0 0; color: var(--muted); font-size: .95rem; text-align: center; }
+
+  section { margin-top: 40px; }
+  h2 { font-size: 1.25rem; margin: 0 0 12px; }
+
+  .alarm {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 20px; margin-top: 36px;
+  }
+  .alarm .tag { color: var(--danger); font-weight: 800; }
+  .alarm h2 { margin-top: 4px; }
+  .alarm p { margin: 0; color: var(--muted); }
+
+  ol, ul { margin: 0; padding-left: 1.3em; }
+  li { margin: 8px 0; }
+  li strong { color: var(--text); }
+
+  footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: .95rem; }
+  footer p { margin: 6px 0; }
+
+  @media (max-width: 420px) {
+    main { padding-top: 28px; }
+    .app h1 { font-size: 1.7rem; }
+    .app svg { width: 56px; height: 56px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="app">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect width="24" height="24" rx="5.3" fill="#4F46E5"/>
+      <g transform="translate(5.04 5.04) scale(.58)"><path fill="#fff" d="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32L13.5,4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z"/></g>
+    </svg>
+    <div>
+      <h1>IngatIn</h1>
+      <p>Pengingat kegiatan dan deadline untuk Android</p>
+    </div>
+  </header>
+
+  <p class="lead">Catat jadwal kuliah, rapat, atau tenggat tugas. IngatIn mengingatkan H-3, H-1, 2 jam sebelum, dan tepat saat waktunya.</p>
+
+  <a class="download" id="download" href="https://github.com/Godzilla129/ingatin/releases/latest/download/IngatIn.apk">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
+    Unduh APK
+  </a>
+  <p class="meta" id="release-meta">Versi terbaru untuk Android</p>
+
+  <div class="alarm">
+    <span class="tag">Prioritas tinggi</span>
+    <h2>Berbunyi seperti alarm, bukan notifikasi biasa</h2>
+    <p>Pengingat penting memakai nada alarm, bergetar panjang, dan muncul memenuhi layar walau HP terkunci. Bunyinya berulang sampai kamu menekan Tunda atau Selesai.</p>
+  </div>
+
+  <section aria-labelledby="install">
+    <h2 id="install">Cara pasang</h2>
+    <ol>
+      <li>Tekan <strong>Unduh APK</strong> dari HP Android, lalu buka file <strong>IngatIn.apk</strong> yang terunduh.</li>
+      <li>Kalau muncul peringatan "sumber tidak dikenal", izinkan browser atau pengelola file untuk memasang aplikasi.</li>
+      <li>Buka IngatIn dan izinkan notifikasi. Di tab <strong>Status</strong>, tekan <strong>Coba bunyi alarm</strong> untuk memastikan bunyinya keluar.</li>
+    </ol>
+    <p>Sudah memasang versi lama? Pasang saja versi baru di atasnya, datamu tetap ada.</p>
+  </section>
+
+  <section aria-labelledby="features">
+    <h2 id="features">Yang bisa dilakukan</h2>
+    <ul>
+      <li><strong>Kegiatan harian</strong> dengan tanggal dan jam, dikelompokkan jadi terlewat, hari ini, dan mendatang.</li>
+      <li><strong>Deadline tugas</strong> dengan hitung mundur dan pengingat yang bisa dipilih per tugas.</li>
+      <li><strong>Tunda 15 menit atau tandai selesai</strong> langsung dari notifikasi.</li>
+      <li><strong>Widget layar utama</strong> berisi tiga pengingat terdekat.</li>
+      <li>Semua data tersimpan di HP, tanpa akun dan tanpa internet.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>Untuk HP Android. Versi iOS belum tersedia.</p>
+    <p>Proyek anggota komunitas <a href="https://codeinhub.my.id">CodeIn</a>. Kode sumber dan riwayat rilis ada di <a href="https://github.com/Godzilla129/ingatin">GitHub</a>.</p>
+  </footer>
+</main>
+<script>
+  // Fills in the version and size of the latest release; the button works without it.
+  (async () => {
+    const meta = document.getElementById('release-meta');
+    try {
+      const res = await fetch('https://api.github.com/repos/Godzilla129/ingatin/releases/latest');
+      if (!res.ok) return;
+      const release = await res.json();
+      const apk = (release.assets || []).find((a) => a.name === 'IngatIn.apk');
+      if (!apk) return;
+      const mb = (apk.size / 1048576).toFixed(1).replace('.', ',');
+      const date = new Date(release.published_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      meta.textContent = `${release.tag_name} · ${mb} MB · dirilis ${date}`;
+    } catch (_) {
+      // Offline or rate-limited: keep the generic line.
+    }
+  })();
+</script>
+</body>
+</html>

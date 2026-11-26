@@ -1,8 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ingatin/models/reminder_item.dart';
+import 'package:ingatin/providers/reminder_provider.dart';
+import 'package:ingatin/services/db_service.dart';
+import 'package:ingatin/services/notification_service.dart';
+import 'package:ingatin/utils/time_text.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:ingatin/services/widget_sync_service.dart';
 
 void main() {
+  setUpAll(() => initializeDateFormatting('id_ID'));
+
   final due = DateTime(2026, 12, 1, 23, 59);
   final base = ReminderItem(
     id: 7,
@@ -62,5 +69,50 @@ void main() {
     final picked = WidgetSyncService.pick(items);
     expect(picked.length, WidgetSyncService.maxRows);
     expect(picked.first.id, 1);
+  });
+
+  test('relative time reads like a countdown', () {
+    final now = DateTime(2026, 11, 26, 10, 0);
+    expect(relativeTime(now.add(const Duration(minutes: 25)), now: now).text, 'Sisa 25 menit');
+    expect(relativeTime(now.add(const Duration(hours: 1, minutes: 30)), now: now).text, 'Sisa 1 jam 30 menit');
+    expect(relativeTime(now.subtract(const Duration(hours: 2)), now: now).urgency, Urgency.overdue);
+    expect(relativeTime(DateTime(2026, 11, 27, 18, 0), now: now).text, 'Besok, 18:00');
+    expect(relativeTime(now, completed: true, now: now).text, 'Selesai');
+  });
+
+  test('widget rows flag overdue and near deadlines', () {
+    final now = DateTime(2026, 11, 26, 10, 0);
+    final overdue = WidgetSyncService.row(base.copyWith(scheduledAt: DateTime(2026, 11, 26, 9, 0)), now);
+    expect(overdue.alert, isTrue);
+    expect(overdue.meta, 'Terlewat · Deadline');
+    expect(overdue.day, 'Hari ini');
+    final later = WidgetSyncService.row(
+      base.copyWith(type: ReminderType.today, priority: 'Rendah', scheduledAt: DateTime(2026, 11, 27, 8, 0)),
+      now,
+    );
+    expect(later.alert, isFalse);
+    expect(later.day, 'Besok');
+    expect(later.meta, 'Kegiatan · Rendah');
+  });
+
+  test('deadline sections put overdue first and finished ones apart', () {
+    final provider = ReminderProvider(
+      db: DbService.instance,
+      notifications: NotificationService.instance,
+      widgetSync: WidgetSyncService(),
+    );
+    final now = DateTime.now();
+    provider.items = [
+      base.copyWith(id: 1, scheduledAt: now.subtract(const Duration(hours: 3))),
+      base.copyWith(id: 2, scheduledAt: now.add(const Duration(days: 3))),
+      base.copyWith(id: 3, scheduledAt: now.add(const Duration(days: 30))),
+      base.copyWith(id: 4, scheduledAt: now.add(const Duration(days: 2)), isCompleted: true),
+    ];
+    final sections = provider.deadlineSections();
+    expect(sections.first.label, 'Terlewat');
+    expect(sections.first.items.single.id, 1);
+    expect(sections.map((s) => s.label), containsAll(['7 hari ke depan', 'Nanti']));
+    expect(provider.completedDeadlines().single.id, 4);
+    expect(provider.nextDeadline?.id, 1);
   });
 }

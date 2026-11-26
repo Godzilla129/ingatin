@@ -5,23 +5,12 @@ import '../services/db_service.dart';
 import '../services/notification_service.dart';
 import '../services/widget_sync_service.dart';
 
-enum StatusFilter {
-  all('Semua'),
-  pending('Belum'),
-  done('Selesai');
-
-  const StatusFilter(this.label);
+class ReminderSection {
   final String label;
-}
+  final List<ReminderItem> items;
+  final bool alert;
 
-class ActivityGroups {
-  final List<ReminderItem> overdue;
-  final List<ReminderItem> today;
-  final List<ReminderItem> upcoming;
-
-  const ActivityGroups(this.overdue, this.today, this.upcoming);
-
-  bool get isEmpty => overdue.isEmpty && today.isEmpty && upcoming.isEmpty;
+  const ReminderSection(this.label, this.items, {this.alert = false});
 }
 
 class ReminderProvider extends ChangeNotifier {
@@ -38,20 +27,6 @@ class ReminderProvider extends ChangeNotifier {
   List<ReminderItem> items = [];
   bool isLoading = true;
   String? loadError;
-
-  StatusFilter _todayFilter = StatusFilter.all;
-  StatusFilter get todayFilter => _todayFilter;
-  set todayFilter(StatusFilter value) {
-    _todayFilter = value;
-    notifyListeners();
-  }
-
-  StatusFilter _deadlineFilter = StatusFilter.all;
-  StatusFilter get deadlineFilter => _deadlineFilter;
-  set deadlineFilter(StatusFilter value) {
-    _deadlineFilter = value;
-    notifyListeners();
-  }
 
   Future<void> load() async {
     isLoading = true;
@@ -82,53 +57,81 @@ class ReminderProvider extends ChangeNotifier {
 
   static DateTime _day(DateTime value) => DateTime(value.year, value.month, value.day);
 
-  static int _byStatusThenTime(ReminderItem a, ReminderItem b) {
-    if (a.isCompleted != b.isCompleted) return a.isCompleted ? 1 : -1;
-    return a.scheduledAt.compareTo(b.scheduledAt);
-  }
+  static int _byTime(ReminderItem a, ReminderItem b) => a.scheduledAt.compareTo(b.scheduledAt);
 
-  List<ReminderItem> _applyFilter(Iterable<ReminderItem> source, StatusFilter filter) {
-    final Iterable<ReminderItem> filtered = switch (filter) {
-      StatusFilter.pending => source.where((item) => !item.isCompleted),
-      StatusFilter.done => source.where((item) => item.isCompleted),
-      StatusFilter.all => source,
-    };
-    final result = filtered.toList();
-    result.sort(_byStatusThenTime);
-    return result;
+  List<ReminderItem> _sorted(Iterable<ReminderItem> source, {bool newestFirst = false}) {
+    final list = source.toList()..sort(_byTime);
+    return newestFirst ? list.reversed.toList() : list;
   }
 
   Iterable<ReminderItem> get _activities => items.where((item) => !item.isDeadline);
+  Iterable<ReminderItem> get _deadlines => items.where((item) => item.isDeadline);
+
+  bool get hasActivities => _activities.isNotEmpty;
+  bool get hasDeadlines => _deadlines.isNotEmpty;
 
   List<ReminderItem> get todaysActivities {
     final today = _day(DateTime.now());
     return _activities.where((item) => _day(item.scheduledAt) == today).toList();
   }
 
-  ActivityGroups activityGroups() {
-    final today = _day(DateTime.now());
-    final overdue = _activities.where((item) => !item.isCompleted && _day(item.scheduledAt).isBefore(today));
-    final todays = _activities.where((item) => _day(item.scheduledAt) == today);
-    final upcoming = _activities.where((item) => _day(item.scheduledAt).isAfter(today));
-    return ActivityGroups(
-      _applyFilter(overdue, _todayFilter),
-      _applyFilter(todays, _todayFilter),
-      _applyFilter(upcoming, _todayFilter),
-    );
+  // The first unfinished activity of today that has not passed yet.
+  ReminderItem? get nextActivity {
+    final now = DateTime.now();
+    final candidates = todaysActivities.where((item) => !item.isCompleted && item.scheduledAt.isAfter(now));
+    return candidates.isEmpty ? null : _sorted(candidates).first;
   }
 
-  List<ReminderItem> deadlineItems() =>
-      _applyFilter(items.where((item) => item.isDeadline), _deadlineFilter);
+  ReminderItem? get nextDeadline {
+    final pending = _deadlines.where((item) => !item.isCompleted);
+    return pending.isEmpty ? null : _sorted(pending).first;
+  }
 
-  bool get hasDeadlines => items.any((item) => item.isDeadline);
+  // Pending items first, grouped by when they happen; finished ones go to their own list.
+  List<ReminderSection> activitySections() {
+    final today = _day(DateTime.now());
+    final pending = _activities.where((item) => !item.isCompleted);
+    return [
+      ReminderSection('Belum selesai dari hari sebelumnya',
+          _sorted(pending.where((item) => _day(item.scheduledAt).isBefore(today))), alert: true),
+      ReminderSection('Hari ini', _sorted(pending.where((item) => _day(item.scheduledAt) == today))),
+      ReminderSection('Mendatang', _sorted(pending.where((item) => _day(item.scheduledAt).isAfter(today)))),
+    ].where((section) => section.items.isNotEmpty).toList();
+  }
+
+  List<ReminderSection> deadlineSections() {
+    final now = DateTime.now();
+    final today = _day(now);
+    final weekEnd = today.add(const Duration(days: 8));
+    final pending = _deadlines.where((item) => !item.isCompleted);
+    return [
+      ReminderSection('Terlewat', _sorted(pending.where((item) => item.scheduledAt.isBefore(now))), alert: true),
+      ReminderSection('Hari ini',
+          _sorted(pending.where((item) => !item.scheduledAt.isBefore(now) && _day(item.scheduledAt) == today))),
+      ReminderSection('7 hari ke depan',
+          _sorted(pending.where((item) => _day(item.scheduledAt).isAfter(today) && item.scheduledAt.isBefore(weekEnd)))),
+      ReminderSection('Nanti', _sorted(pending.where((item) => !item.scheduledAt.isBefore(weekEnd)))),
+    ].where((section) => section.items.isNotEmpty).toList();
+  }
+
+  List<ReminderItem> completedActivities() => _sorted(_activities.where((item) => item.isCompleted), newestFirst: true);
+
+  List<ReminderItem> completedDeadlines() => _sorted(_deadlines.where((item) => item.isCompleted), newestFirst: true);
+
+  ReminderItem? byId(int id) {
+    for (final item in items) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
 
   // Overdue deadlines count as urgent: they still need doing.
   int get urgentDeadlineCount {
     final limit = DateTime.now().add(const Duration(hours: 24));
-    return items.where((item) => item.isDeadline && !item.isCompleted && item.scheduledAt.isBefore(limit)).length;
+    return _deadlines.where((item) => !item.isCompleted && item.scheduledAt.isBefore(limit)).length;
   }
 
-  int get activeDeadlineCount => items.where((item) => item.isDeadline && !item.isCompleted).length;
+  int get activeDeadlineCount => _deadlines.where((item) => !item.isCompleted).length;
 
   void _replace(ReminderItem item) {
     final index = items.indexWhere((element) => element.id == item.id);

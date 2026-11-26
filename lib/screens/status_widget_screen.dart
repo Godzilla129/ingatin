@@ -74,7 +74,18 @@ class _StatusWidgetScreenState extends State<StatusWidgetScreen> {
   Future<void> _sendTest() async {
     final messenger = ScaffoldMessenger.of(context);
     await _notifications.showTestNotification();
-    messenger.showSnackBar(const SnackBar(content: Text('Notifikasi tes dikirim. Cek bilah notifikasi.')));
+    messenger.showSnackBar(const SnackBar(content: Text('Alarm tes dikirim. Begini bunyi pengingat prioritas tinggi.')));
+  }
+
+  Future<void> _askFullScreen() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final granted = await _notifications.requestFullScreen();
+    if (granted == null) return;
+    messenger.showSnackBar(SnackBar(
+      content: Text(granted
+          ? 'Alarm layar penuh diizinkan.'
+          : 'Belum diizinkan. Aktifkan "Notifikasi layar penuh" untuk IngatIn di pengaturan HP.'),
+    ));
   }
 
   Future<void> _syncWidget(ReminderProvider provider) async {
@@ -136,12 +147,23 @@ class _StatusWidgetScreenState extends State<StatusWidgetScreen> {
                           okText: 'Mati',
                           problemText: 'Menyala. Sebagian HP menunda notifikasi saat mode ini aktif.',
                         ),
+                      if (_isAndroid)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.fullscreen),
+                          title: const Text('Alarm layar penuh'),
+                          subtitle: Text(
+                            'Pengingat prioritas tinggi muncul memenuhi layar walau HP terkunci.',
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                          trailing: TextButton(onPressed: _askFullScreen, child: const Text('Periksa')),
+                        ),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton.icon(
                           onPressed: _sendTest,
-                          icon: const Icon(Icons.send_outlined),
-                          label: const Text('Kirim notifikasi tes'),
+                          icon: const Icon(Icons.alarm),
+                          label: const Text('Coba bunyi alarm'),
                         ),
                       ),
                     ],
@@ -175,18 +197,35 @@ class _StatusWidgetScreenState extends State<StatusWidgetScreen> {
                       child: preview.isEmpty
                           ? Text('Tidak ada pengingat aktif. Widget akan tampil kosong.', style: TextStyle(color: scheme.onSurfaceVariant))
                           : Column(
-                              children: preview
-                                  .map((item) => Padding(
-                                        padding: const EdgeInsets.symmetric(vertical: 4),
-                                        child: Row(
+                              children: preview.map((item) {
+                                final row = WidgetSyncService.row(item);
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 6),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 72,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                            const SizedBox(width: 8),
-                                            Text(WidgetSyncService.timeLabel(item), style: TextStyle(color: status.info, fontWeight: FontWeight.w700)),
+                                            Text(row.time, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: row.alert ? status.danger : status.info)),
+                                            Text(row.day, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
                                           ],
                                         ),
-                                      ))
-                                  .toList(),
+                                      ),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(row.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                                            Text(row.meta, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
                             ),
                     ),
                     if (_isAndroid) ...[

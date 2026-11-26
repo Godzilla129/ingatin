@@ -56,6 +56,13 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
     super.dispose();
   }
 
+  static const _quickDays = {'Hari ini': 0, 'Besok': 1, 'Lusa': 2, 'Minggu depan': 7};
+
+  DateTime get _today {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
   DateTime get _scheduled => DateTime(_date.year, _date.month, _date.day, _time.hour, _time.minute);
 
   @override
@@ -131,6 +138,18 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
                 title: Text(_isDeadline ? 'Tanggal tenggat' : 'Tanggal'),
                 subtitle: Text(DateFormat('EEEE, d MMMM y', 'id_ID').format(_date)),
                 onTap: _pickDate,
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: _quickDays.entries.map((entry) {
+                  final day = _today.add(Duration(days: entry.value));
+                  return ChoiceChip(
+                    label: Text(entry.key),
+                    selected: _date == day,
+                    onSelected: (_) => setState(() => _date = day),
+                  );
+                }).toList(),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,

@@ -1,15 +1,18 @@
 # IngatIn
 
-Aplikasi Flutter untuk mencatat kegiatan harian dan deadline tugas, lalu mengirim notifikasi sebelum waktunya tiba.
+Aplikasi Flutter untuk mencatat kegiatan harian dan deadline tugas, lalu mengingatkan sebelum waktunya tiba.
+
+Unduh APK terbaru: <https://github.com/Godzilla129/ingatin/releases/latest/download/IngatIn.apk>
 
 ## Fitur
 
-- Kegiatan dengan tanggal dan jam. Tab "Hari Ini" mengelompokkan kegiatan yang terlewat dari hari sebelumnya, hari ini, dan mendatang.
-- Deadline dengan pengingat 3 hari sebelum, 1 hari sebelum, 2 jam sebelum, dan saat tenggat (bisa dipilih per tugas).
+- Kegiatan dengan tanggal dan jam, dikelompokkan jadi terlewat, hari ini, dan mendatang.
+- Deadline dengan pengingat 3 hari sebelum, 1 hari sebelum, 2 jam sebelum, dan saat tenggat (bisa dipilih per tugas), dikelompokkan jadi terlewat, hari ini, 7 hari ke depan, dan nanti.
+- Prioritas tinggi berbunyi seperti alarm: nada alarm, getar panjang, berulang sampai ditanggapi, dan layar penuh saat HP terkunci. Prioritas lain memakai notifikasi heads-up dengan getar.
 - Tombol "Tunda 15 menit" dan "Tandai selesai" langsung dari notifikasi, tanpa membuka aplikasi.
-- Prioritas tinggi memakai kanal notifikasi berbunyi seperti alarm; prioritas sedang dan rendah memakai kanal biasa.
-- Widget layar utama Android berisi 4 pengingat terdekat yang belum selesai.
-- Tab "Status" untuk mengecek izin notifikasi, izin alarm tepat waktu, dan penghemat baterai.
+- Geser kartu ke kanan untuk selesai, ke kiri untuk hapus (bisa diurungkan).
+- Widget layar utama Android berisi 3 pengingat terdekat yang belum selesai, ikut mode gelap.
+- Tab "Status" untuk mengecek izin notifikasi, alarm tepat waktu, alarm layar penuh, dan penghemat baterai.
 
 ## Menjalankan
 
@@ -19,6 +22,34 @@ flutter run
 flutter test
 ```
 
+## Merilis versi baru
+
+Rilis dibuat otomatis oleh GitHub Actions (`.github/workflows/release.yml`).
+
+1. Naikkan `version` di `pubspec.yaml`. Angka setelah `+` harus selalu naik, misalnya `1.5.0+2` ke `1.6.0+3`.
+2. Tulis catatan rilis di `release-notes/<tag>.md`, misalnya `release-notes/v1.6.md`.
+3. Commit, lalu push tag: `git tag v1.6 && git push origin v1.6`.
+
+Workflow membangun APK, menandatanganinya dengan kunci rilis, lalu menerbitkannya sebagai `IngatIn.apk` di GitHub Releases. Butuh dua secret di Settings > Secrets and variables > Actions:
+
+| Secret | Isi |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | File `.jks` kunci rilis dalam bentuk base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | Password kunci rilis (alias `ingatin`, password key sama dengan password keystore) |
+
+Tanpa kedua secret itu workflow berhenti, supaya tidak pernah terbit APK yang ditandatangani kunci debug. Untuk build lokal, buat `android/key.properties` (sudah masuk `.gitignore`):
+
+```
+storePassword=...
+keyPassword=...
+keyAlias=ingatin
+storeFile=D:/path/ke/ingatin-release.jks
+```
+
+## Halaman unduhan
+
+`site/index.html` adalah halaman unduhan statis. Tombolnya selalu mengarah ke APK rilis terbaru, dan versi serta ukuran file diambil dari GitHub API saat halaman dibuka. Halaman ini dipasang di Cloudflare Pages dengan output directory `site`.
+
 ## Struktur
 
 | Folder | Isi |
@@ -26,13 +57,16 @@ flutter test
 | `lib/models` | `ReminderItem` dan konstanta tipe |
 | `lib/services` | SQLite (`db_service`), notifikasi, sinkronisasi widget, status baterai |
 | `lib/providers` | State aplikasi (`ReminderProvider`) dan tema |
-| `lib/screens` | Tab Hari Ini, Deadline, Status |
-| `lib/widgets` | Kartu pengingat, form tambah/ubah, komponen bersama |
+| `lib/screens` | Tab Hari Ini, Deadline, Status, dan halaman pengingat yang dibuka dari notifikasi |
+| `lib/widgets` | Kartu pengingat, kartu "Berikutnya", form tambah/ubah, komponen bersama |
+| `lib/utils` | Teks waktu relatif ("Sisa 25 menit", "Besok 08:00") |
 | `android/app/src/main/kotlin/IngatInWidgetProvider.kt` | Widget layar utama Android |
 
 ## Catatan teknis
 
-- Database memakai skema versi 2 (kolom `snoozedUntil` dan `reminderAtDue`). Data versi 1 dimigrasikan otomatis saat aplikasi dibuka.
+- Database memakai skema versi 2 (kolom `snoozedUntil` dan `reminderAtDue`). Data versi 1 dimigrasikan otomatis.
 - Tiap pengingat memakai id notifikasi `id * 10 + offset`: 0 jadwal utama atau saat tenggat, 1 H-3, 2 H-1, 3 dua jam sebelum, 4 tunda.
-- Semua alarm dijadwalkan ulang setiap aplikasi dibuka, jadi pengingat lama ikut diperbarui setelah update.
+- Kanal notifikasi Android tidak bisa diubah setelah dibuat. Mengganti bunyi atau getar berarti membuat id kanal baru dan menghapus yang lama (lihat `NotificationService.init`).
+- Semua alarm dijadwalkan ulang setiap aplikasi dibuka, jadi pengingat lama ikut memakai pengaturan baru setelah update.
+- `MainActivity` memakai `showWhenLocked` agar alarm layar penuh tampil di atas layar kunci.
 - Widget layar utama dan tombol aksi di notifikasi saat ini baru untuk Android. Di iOS keduanya butuh widget extension dan kategori notifikasi di Xcode.

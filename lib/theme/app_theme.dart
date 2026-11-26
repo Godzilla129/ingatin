@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../utils/time_text.dart';
+
 // Status colors per mode, each checked at >= 4.5:1 on its own card and tinted chip.
 @immutable
 class StatusColors extends ThemeExtension<StatusColors> {
@@ -42,6 +44,13 @@ class StatusColors extends ThemeExtension<StatusColors> {
     'Tinggi' => danger,
     'Sedang' => warning,
     _ => success,
+  };
+
+  Color forUrgency(Urgency urgency) => switch (urgency) {
+    Urgency.done => success,
+    Urgency.overdue || Urgency.urgent => danger,
+    Urgency.soon => warning,
+    Urgency.later => info,
   };
 
   @override

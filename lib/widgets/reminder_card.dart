@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
@@ -37,13 +38,27 @@ class ReminderCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Dismissible(
         key: ValueKey('reminder-${item.id}'),
-        direction: DismissDirection.endToStart,
+        // Swipe right toggles done and the card stays; swipe left deletes it.
+        confirmDismiss: (direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            HapticFeedback.mediumImpact();
+            onToggle();
+            return false;
+          }
+          return true;
+        },
         onDismissed: (_) => onDelete(),
-        background: Container(
+        background: _SwipeBackground(
+          alignment: Alignment.centerLeft,
+          color: status.success,
+          icon: item.isCompleted ? Icons.undo : Icons.check,
+          label: item.isCompleted ? 'Batal selesai' : 'Selesai',
+        ),
+        secondaryBackground: _SwipeBackground(
           alignment: Alignment.centerRight,
-          padding: const EdgeInsets.only(right: 20),
-          decoration: BoxDecoration(color: scheme.error, borderRadius: BorderRadius.circular(16)),
-          child: Icon(Icons.delete_outline, color: scheme.onError, semanticLabel: 'Hapus'),
+          color: scheme.error,
+          icon: Icons.delete_outline,
+          label: 'Hapus',
         ),
         child: Card(
           child: InkWell(
@@ -55,12 +70,20 @@ class ReminderCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   IconButton(
-                    onPressed: onToggle,
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      onToggle();
+                    },
                     tooltip: item.isCompleted ? 'Tandai belum selesai' : 'Tandai selesai',
-                    icon: Icon(
-                      item.isCompleted ? Icons.check_circle : Icons.radio_button_unchecked,
-                      color: item.isCompleted ? status.success : priorityColor,
-                      size: 28,
+                    icon: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      transitionBuilder: (child, animation) => ScaleTransition(scale: animation, child: child),
+                      child: Icon(
+                        item.isCompleted ? Icons.check_circle : Icons.radio_button_unchecked,
+                        key: ValueKey(item.isCompleted),
+                        color: item.isCompleted ? status.success : priorityColor,
+                        size: 28,
+                      ),
                     ),
                   ),
                   Expanded(
@@ -115,6 +138,34 @@ class ReminderCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SwipeBackground extends StatelessWidget {
+  final Alignment alignment;
+  final Color color;
+  final IconData icon;
+  final String label;
+
+  const _SwipeBackground({required this.alignment, required this.color, required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final onColor = ThemeData.estimateBrightnessForColor(color) == Brightness.dark ? Colors.white : Colors.black;
+    final content = [
+      Icon(icon, color: onColor),
+      const SizedBox(width: 8),
+      Text(label, style: TextStyle(color: onColor, fontWeight: FontWeight.w700)),
+    ];
+    return Container(
+      alignment: alignment,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: alignment == Alignment.centerLeft ? content : content.reversed.toList(),
       ),
     );
   }

@@ -1,24 +1,48 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../models/reminder_item.dart';
 import '../providers/reminder_provider.dart';
 import '../theme/app_theme.dart';
-import '../widgets/progress_header_card.dart';
+import '../widgets/focus_card.dart';
 import '../widgets/reminder_actions.dart';
 import '../widgets/reminder_card.dart';
 
-class TodayScreen extends StatelessWidget {
+class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key});
+
+  @override
+  State<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends State<TodayScreen> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    // "Berikutnya" and the countdowns depend on the clock, not only on data changes.
+    _ticker = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Consumer<ReminderProvider>(
       builder: (context, provider, _) {
-        final groups = provider.activityGroups();
         final todays = provider.todaysActivities;
-        final completed = todays.where((item) => item.isCompleted).length;
-        final hasAny = provider.items.any((item) => !item.isDeadline);
+        final completedToday = todays.where((item) => item.isCompleted).length;
+        final next = provider.nextActivity;
+        final sections = provider.activitySections();
 
         Widget card(ReminderItem item, {bool showDate = false}) => ReminderCard(
               key: ValueKey(item.id),
@@ -33,43 +57,39 @@ class TodayScreen extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
           children: [
-            ProgressHeaderCard(total: todays.length, completed: completed),
-            const SizedBox(height: 16),
-            StatusFilterChips(
-              selected: provider.todayFilter,
-              onChanged: (filter) => provider.todayFilter = filter,
+            FocusCard(
+              label: 'Berikutnya',
+              item: next,
+              emptyText: todays.isEmpty ? 'Hari ini masih kosong' : 'Tidak ada kegiatan tersisa hari ini',
+              onTap: next == null ? null : () => openReminderFocus(context, next.id!),
+              footer: ProgressFooter(total: todays.length, completed: completedToday),
             ),
             const SizedBox(height: 8),
-            if (!hasAny)
+            if (!provider.hasActivities)
               EmptyState(
                 icon: Icons.event_available_outlined,
                 title: 'Belum ada kegiatan',
-                message: 'Tambahkan jadwal seperti kuliah atau rapat, nanti IngatIn kirim notifikasi tepat di jamnya.',
+                message: 'Tambahkan jadwal seperti kuliah atau rapat. Geser kartu ke kanan untuk menandai selesai, ke kiri untuk menghapus.',
                 actionLabel: 'Tambah kegiatan',
                 onAction: () => openReminderSheet(context, type: ReminderType.today),
               )
-            else if (groups.isEmpty)
-              EmptyState(
-                icon: Icons.filter_alt_off_outlined,
-                title: provider.todayFilter == StatusFilter.pending ? 'Semua kegiatan sudah selesai' : 'Belum ada yang selesai',
-                message: 'Pilih "Semua" untuk melihat seluruh kegiatan.',
-                actionLabel: 'Tampilkan semua',
-                onAction: () => provider.todayFilter = StatusFilter.all,
-              )
-            else ...[
-              if (groups.overdue.isNotEmpty) ...[
-                SectionLabel('Belum selesai dari hari sebelumnya', color: StatusColors.of(context).danger),
-                ...groups.overdue.map((item) => card(item, showDate: true)),
-              ],
-              if (groups.today.isNotEmpty) ...[
-                const SectionLabel('Hari ini'),
-                ...groups.today.map(card),
-              ],
-              if (groups.upcoming.isNotEmpty) ...[
-                const SectionLabel('Mendatang'),
-                ...groups.upcoming.map((item) => card(item, showDate: true)),
-              ],
+            else if (sections.isEmpty)
+              const EmptyState(
+                icon: Icons.task_alt,
+                title: 'Semua kegiatan sudah selesai',
+                message: 'Yang sudah selesai ada di bawah kalau perlu dibuka lagi.',
+              ),
+            for (final section in sections) ...[
+              SectionLabel(
+                '${section.label} (${section.items.length})',
+                color: section.alert ? StatusColors.of(context).danger : null,
+              ),
+              ...section.items.map((item) => card(item, showDate: section.label != 'Hari ini')),
             ],
+            CompletedSection(
+              items: provider.completedActivities(),
+              itemBuilder: (item) => card(item, showDate: true),
+            ),
           ],
         );
       },

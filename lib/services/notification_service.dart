@@ -1,4 +1,5 @@
-import 'dart:ui' show DartPluginRegistrant, IsolateNameServer;
+import 'dart:typed_data';
+import 'dart:ui' show Color, DartPluginRegistrant, IsolateNameServer;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -17,6 +18,9 @@ const _actionSnooze = 'SNOOZE';
 const _actionComplete = 'COMPLETE';
 const snoozeDuration = Duration(minutes: 15);
 
+// Android FLAG_INSISTENT: sound and vibration repeat until the user reacts.
+const _flagInsistent = 4;
+
 // Runs in a separate isolate when "Tunda" or "Selesai" is tapped without opening the app.
 @pragma('vm:entry-point')
 Future<void> notificationActionBackground(NotificationResponse response) async {
@@ -26,26 +30,39 @@ Future<void> notificationActionBackground(NotificationResponse response) async {
   IsolateNameServer.lookupPortByName(dataChangedPortName)?.send(null);
 }
 
+typedef OpenReminderCallback = void Function(int reminderId, int? notificationId);
+
 class NotificationService {
   NotificationService._();
   static final NotificationService instance = NotificationService._();
   static final FlutterLocalNotificationsPlugin plugin = FlutterLocalNotificationsPlugin();
 
-  static const urgentChannel = AndroidNotificationChannel(
-    'ingatin_urgent',
-    'Prioritas tinggi',
-    description: 'Berbunyi seperti alarm untuk pengingat prioritas tinggi',
+  static const _icon = 'ic_stat_ingatin';
+  static const _accent = Color(0xFF4F46E5);
+
+  // Channel sound and vibration are fixed once created, so new behaviour needs new channel ids.
+  static final alarmChannel = AndroidNotificationChannel(
+    'ingatin_alarm_v2',
+    'Alarm prioritas tinggi',
+    description: 'Berbunyi dan bergetar terus sampai kamu menanggapinya',
     importance: Importance.max,
+    sound: const UriAndroidNotificationSound('content://settings/system/alarm_alert'),
+    audioAttributesUsage: AudioAttributesUsage.alarm,
+    vibrationPattern: Int64List.fromList([0, 900, 400, 900, 400, 900]),
   );
 
-  static const normalChannel = AndroidNotificationChannel(
-    'ingatin_normal',
-    'Prioritas sedang & rendah',
-    description: 'Pengingat biasa untuk kegiatan dan deadline',
+  static final reminderChannel = AndroidNotificationChannel(
+    'ingatin_reminder_v2',
+    'Pengingat',
+    description: 'Pengingat kegiatan dan deadline, dengan getaran',
     importance: Importance.high,
+    vibrationPattern: Int64List.fromList([0, 400, 200, 400]),
   );
+
+  static const _retiredChannels = ['ingatin_urgent', 'ingatin_normal'];
 
   VoidCallback? onDataChanged;
+  OpenReminderCallback? onOpenReminder;
   bool _localeReady = false;
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
@@ -66,7 +83,7 @@ class NotificationService {
 
   Future<void> init() async {
     await prepareLocale();
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android = AndroidInitializationSettings(_icon);
     const ios = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
@@ -77,8 +94,23 @@ class NotificationService {
       onDidReceiveNotificationResponse: _onForegroundResponse,
       onDidReceiveBackgroundNotificationResponse: notificationActionBackground,
     );
-    await _android?.createNotificationChannel(urgentChannel);
-    await _android?.createNotificationChannel(normalChannel);
+    final androidPlugin = _android;
+    if (androidPlugin != null) {
+      for (final id in _retiredChannels) {
+        await androidPlugin.deleteNotificationChannel(channelId: id);
+      }
+      await androidPlugin.createNotificationChannel(alarmChannel);
+      await androidPlugin.createNotificationChannel(reminderChannel);
+    }
+  }
+
+  // The reminder the app was cold-started for, when the user tapped a notification or an alarm went full screen.
+  Future<(int, int?)?> launchReminder() async {
+    final details = await plugin.getNotificationAppLaunchDetails();
+    final response = details?.notificationResponse;
+    if (details?.didNotificationLaunchApp != true || response == null || response.actionId != null) return null;
+    final reminderId = _reminderIdFromPayload(response.payload);
+    return reminderId == null ? null : (reminderId, response.id);
   }
 
   Future<bool> requestPermissions() async {
@@ -96,18 +128,24 @@ class NotificationService {
 
   Future<bool?> requestExactAlarms() async => _android?.requestExactAlarmsPermission();
 
+  Future<bool?> requestFullScreen() async => _android?.requestFullScreenIntentPermission();
+
   Future<void> showTestNotification() async {
     await plugin.show(
       id: 999999,
-      title: 'Tes notifikasi IngatIn',
-      body: 'Kalau ini muncul dan berbunyi, pengingatmu akan sampai.',
+      title: 'Tes alarm IngatIn',
+      body: 'Begini bunyi dan getaran pengingat prioritas tinggi.',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          urgentChannel.id,
-          urgentChannel.name,
-          channelDescription: urgentChannel.description,
+          alarmChannel.id,
+          alarmChannel.name,
+          channelDescription: alarmChannel.description,
+          icon: _icon,
+          color: _accent,
           importance: Importance.max,
           priority: Priority.max,
+          category: AndroidNotificationCategory.alarm,
+          audioAttributesUsage: AudioAttributesUsage.alarm,
         ),
         iOS: const DarwinNotificationDetails(presentAlert: true, presentSound: true),
       ),
@@ -115,17 +153,28 @@ class NotificationService {
     );
   }
 
-  NotificationDetails _details(ReminderItem item) {
-    final high = item.priority == 'Tinggi';
-    final channel = high ? urgentChannel : normalChannel;
+  NotificationDetails _details(ReminderItem item, String body, {required bool ringing}) {
+    final channel = ringing ? alarmChannel : reminderChannel;
     return NotificationDetails(
       android: AndroidNotificationDetails(
         channel.id,
         channel.name,
         channelDescription: channel.description,
+        icon: _icon,
+        color: _accent,
         importance: channel.importance,
-        priority: high ? Priority.max : Priority.high,
-        category: high ? AndroidNotificationCategory.alarm : AndroidNotificationCategory.reminder,
+        // Android 7 and older have no channels and read these per notification.
+        sound: channel.sound,
+        vibrationPattern: channel.vibrationPattern,
+        priority: ringing ? Priority.max : Priority.high,
+        category: ringing ? AndroidNotificationCategory.alarm : AndroidNotificationCategory.reminder,
+        audioAttributesUsage: ringing ? AudioAttributesUsage.alarm : AudioAttributesUsage.notification,
+        visibility: NotificationVisibility.public,
+        styleInformation: BigTextStyleInformation(body),
+        fullScreenIntent: ringing,
+        additionalFlags: ringing ? Int32List.fromList(const [_flagInsistent]) : null,
+        // An unanswered alarm stops after 10 minutes; the reminder stays in the app as overdue.
+        timeoutAfter: ringing ? const Duration(minutes: 10).inMilliseconds : null,
         actions: const <AndroidNotificationAction>[
           AndroidNotificationAction(_actionSnooze, 'Tunda 15 menit'),
           AndroidNotificationAction(_actionComplete, 'Tandai selesai'),
@@ -151,32 +200,34 @@ class NotificationService {
     await cancelReminder(id);
     if (item.isCompleted) return true;
 
-    final alarms = <int, (DateTime, String)>{};
+    final high = item.priority == 'Tinggi';
+    final alarms = <int, (DateTime, String, bool)>{};
     final due = item.scheduledAt;
+    final clock = DateFormat('HH:mm').format(due);
     if (!item.isDeadline) {
-      alarms[id * 10] = (due, _withNotes('Jadwal jam ${DateFormat('HH:mm').format(due)}', item.notes));
+      alarms[id * 10] = (due, _withNotes('Sekarang jam $clock', item.notes), high);
     } else {
       if (item.reminderH3) {
-        alarms[id * 10 + 1] = (due.subtract(const Duration(days: 3)), _withNotes('Tenggat 3 hari lagi, ${_dueText(due)}', item.notes));
+        alarms[id * 10 + 1] = (due.subtract(const Duration(days: 3)), _withNotes('Tenggat 3 hari lagi, ${_dueText(due)}', item.notes), false);
       }
       if (item.reminderH1) {
-        alarms[id * 10 + 2] = (due.subtract(const Duration(days: 1)), _withNotes('Tenggat besok, ${_dueText(due)}', item.notes));
+        alarms[id * 10 + 2] = (due.subtract(const Duration(days: 1)), _withNotes('Tenggat besok, ${_dueText(due)}', item.notes), false);
       }
       if (item.reminder2H) {
-        alarms[id * 10 + 3] = (due.subtract(const Duration(hours: 2)), _withNotes('Tenggat 2 jam lagi, jam ${DateFormat('HH:mm').format(due)}', item.notes));
+        alarms[id * 10 + 3] = (due.subtract(const Duration(hours: 2)), _withNotes('Tenggat 2 jam lagi, jam $clock', item.notes), false);
       }
       if (item.reminderAtDue) {
-        alarms[id * 10] = (due, _withNotes('Tenggatnya sekarang', item.notes));
+        alarms[id * 10] = (due, _withNotes('Tenggatnya sekarang', item.notes), high);
       }
     }
     if (item.isSnoozed) {
-      alarms[id * 10 + 4] = (item.snoozedUntil!, _withNotes('Pengingat yang kamu tunda', item.notes));
+      alarms[id * 10 + 4] = (item.snoozedUntil!, _withNotes('Pengingat yang kamu tunda', item.notes), high);
     }
 
     final mode = await _scheduleMode();
     final now = DateTime.now();
     var allScheduled = true;
-    for (final MapEntry(key: notificationId, value: (time, body)) in alarms.entries) {
+    for (final MapEntry(key: notificationId, value: (time, body, ringing)) in alarms.entries) {
       if (!time.isAfter(now)) continue;
       try {
         await plugin.zonedSchedule(
@@ -184,7 +235,7 @@ class NotificationService {
           title: item.title,
           body: body,
           scheduledDate: tz.TZDateTime.from(time, tz.local),
-          notificationDetails: _details(item),
+          notificationDetails: _details(item, body, ringing: ringing),
           androidScheduleMode: mode,
           payload: 'r:$id',
         );
@@ -220,10 +271,13 @@ class NotificationService {
     }
   }
 
+  // Stops a ringing notification without touching the reminder's future alarms.
+  Future<void> dismiss(int notificationId) => plugin.cancel(id: notificationId);
+
   int? _reminderIdFromPayload(String? payload) {
     if (payload == null || payload == 'test') return null;
     if (payload.startsWith('r:')) return int.tryParse(payload.substring(2));
-    // Payloads scheduled before this version carried the notification id.
+    // Payloads scheduled before v1.0 carried the notification id.
     final legacy = int.tryParse(payload);
     return legacy == null ? null : legacy ~/ 10;
   }
@@ -248,6 +302,12 @@ class NotificationService {
   }
 
   static void _onForegroundResponse(NotificationResponse response) {
+    if (response.actionId == null) {
+      // A tap on the notification body, or an alarm that opened the app full screen.
+      final reminderId = instance._reminderIdFromPayload(response.payload);
+      if (reminderId != null) instance.onOpenReminder?.call(reminderId, response.id);
+      return;
+    }
     instance.handleResponse(response).then((_) => instance.onDataChanged?.call());
   }
 }

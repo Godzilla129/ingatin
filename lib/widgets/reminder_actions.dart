@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/reminder_item.dart';
 import '../providers/reminder_provider.dart';
+import '../screens/reminder_focus_screen.dart';
 import 'add_reminder_sheet.dart';
 
 Future<void> openReminderSheet(BuildContext context, {ReminderItem? item, String? type}) {
@@ -13,6 +14,12 @@ Future<void> openReminderSheet(BuildContext context, {ReminderItem? item, String
     showDragHandle: true,
     builder: (_) => AddReminderSheet(item: item, initialType: type),
   );
+}
+
+Future<void> openReminderFocus(BuildContext context, int reminderId, {int? notificationId}) {
+  return Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => ReminderFocusScreen(reminderId: reminderId, notificationId: notificationId),
+  ));
 }
 
 Future<void> deleteWithUndo(BuildContext context, ReminderItem item) async {
@@ -32,23 +39,31 @@ Future<void> deleteWithUndo(BuildContext context, ReminderItem item) async {
     ));
 }
 
-class StatusFilterChips extends StatelessWidget {
-  final StatusFilter selected;
-  final ValueChanged<StatusFilter> onChanged;
+// Finished items stay reachable but out of the way.
+class CompletedSection extends StatelessWidget {
+  final List<ReminderItem> items;
+  final Widget Function(ReminderItem item) itemBuilder;
 
-  const StatusFilterChips({super.key, required this.selected, required this.onChanged});
+  const CompletedSection({super.key, required this.items, required this.itemBuilder});
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      children: StatusFilter.values
-          .map((filter) => ChoiceChip(
-                label: Text(filter.label),
-                selected: selected == filter,
-                onSelected: (_) => onChanged(filter),
-              ))
-          .toList(),
+    if (items.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.zero,
+        title: Text(
+          'Sudah selesai (${items.length})',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurfaceVariant,
+              ),
+        ),
+        children: items.map(itemBuilder).toList(),
+      ),
     );
   }
 }
