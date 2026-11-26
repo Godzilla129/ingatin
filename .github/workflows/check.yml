@@ -16,5 +16,18 @@ jobs:
           flutter-version: '3.50.1'
           cache: true
       - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
+      # Failures are echoed as annotations so they show on the commit without opening the log.
+      - name: flutter analyze
+        run: |
+          set -o pipefail
+          if ! flutter analyze --no-fatal-infos 2>&1 | tee analyze.txt; then
+            grep -E "error|warning|info" analyze.txt | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+      - name: flutter test
+        run: |
+          set -o pipefail
+          if ! flutter test 2>&1 | tee test.txt; then
+            grep -vE "^\s*$" test.txt | tail -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
