@@ -61,6 +61,7 @@
   .download:hover { filter: brightness(1.08); }
   .download svg { width: 22px; height: 22px; }
   .meta { margin: 10px 0 0; color: var(--muted); font-size: .95rem; text-align: center; }
+  .meta.count { margin-top: 2px; }
 
   section { margin-top: 40px; }
   h2 { font-size: 1.25rem; margin: 0 0 12px; }
@@ -107,6 +108,7 @@
     Unduh APK
   </a>
   <p class="meta" id="release-meta">Versi terbaru untuk Android</p>
+  <p class="meta count" id="download-count" hidden></p>
 
   <div class="alarm">
     <span class="tag">Prioritas tinggi</span>
@@ -141,18 +143,27 @@
   </footer>
 </main>
 <script>
-  // Fills in the version and size of the latest release; the button works without it.
+  // Fills in the latest version, its size, and the total download count; the button works without it.
   (async () => {
     const meta = document.getElementById('release-meta');
     try {
-      const res = await fetch('https://api.github.com/repos/Godzilla129/ingatin/releases/latest');
+      const res = await fetch('https://api.github.com/repos/Godzilla129/ingatin/releases?per_page=100');
       if (!res.ok) return;
-      const release = await res.json();
-      const apk = (release.assets || []).find((a) => a.name === 'IngatIn.apk');
-      if (!apk) return;
+      const releases = (await res.json()).filter((r) => !r.draft && !r.prerelease);
+      const latest = releases.find((r) => (r.assets || []).some((a) => a.name === 'IngatIn.apk'));
+      if (!latest) return;
+      const apk = latest.assets.find((a) => a.name === 'IngatIn.apk');
+      // GitHub counts every download of every version; one person downloading twice counts twice.
+      const total = releases
+        .flatMap((r) => r.assets || [])
+        .filter((a) => a.name.endsWith('.apk'))
+        .reduce((sum, a) => sum + a.download_count, 0);
       const mb = (apk.size / 1048576).toFixed(1).replace('.', ',');
-      const date = new Date(release.published_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-      meta.textContent = `${release.tag_name} · ${mb} MB · dirilis ${date}`;
+      const date = new Date(latest.published_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      meta.textContent = `${latest.tag_name} · ${mb} MB · dirilis ${date}`;
+      const counter = document.getElementById('download-count');
+      counter.textContent = `Sudah diunduh ${total.toLocaleString('id-ID')} kali`;
+      counter.hidden = false;
     } catch (_) {
       // Offline or rate-limited: keep the generic line.
     }
