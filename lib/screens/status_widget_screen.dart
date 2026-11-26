@@ -1,0 +1,256 @@
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/reminder_provider.dart';
+import '../services/battery_service.dart';
+import '../services/notification_service.dart';
+import '../services/widget_sync_service.dart';
+import '../theme/app_theme.dart';
+
+class StatusWidgetScreen extends StatefulWidget {
+  const StatusWidgetScreen({super.key});
+
+  @override
+  State<StatusWidgetScreen> createState() => _StatusWidgetScreenState();
+}
+
+class _StatusWidgetScreenState extends State<StatusWidgetScreen> {
+  final _battery = BatteryService();
+  final _notifications = NotificationService.instance;
+  late final AppLifecycleListener _lifecycle;
+
+  bool _checking = true;
+  bool? _notificationsOn;
+  bool? _exactAllowed;
+  bool? _saverOn;
+
+  bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
+  @override
+  void initState() {
+    super.initState();
+    // Permissions are granted in system settings, so re-check when the user comes back.
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final hadExact = _exactAllowed;
+    final results = await Future.wait<bool?>([
+      _notifications.notificationsEnabled(),
+      _notifications.canScheduleExact(),
+      _battery.isSaverOn(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _notificationsOn = results[0];
+      _exactAllowed = results[1];
+      _saverOn = results[2];
+      _checking = false;
+    });
+    // Alarms created while the grant was missing were scheduled inexact; upgrade them now.
+    if (hadExact == false && _exactAllowed == true) {
+      await context.read<ReminderProvider>().rescheduleAll();
+    }
+  }
+
+  Future<void> _askNotifications() async {
+    await _notifications.requestPermissions();
+    await _refresh();
+  }
+
+  Future<void> _askExact() async {
+    await _notifications.requestExactAlarms();
+    await _refresh();
+  }
+
+  Future<void> _sendTest() async {
+    final messenger = ScaffoldMessenger.of(context);
+    await _notifications.showTestNotification();
+    messenger.showSnackBar(const SnackBar(content: Text('Notifikasi tes dikirim. Cek bilah notifikasi.')));
+  }
+
+  Future<void> _syncWidget(ReminderProvider provider) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await provider.widgetSync.sync(provider.items);
+    messenger.showSnackBar(SnackBar(
+      content: Text(ok ? 'Widget diperbarui.' : 'Widget belum tersedia di perangkat ini.'),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Consumer<ReminderProvider>(
+      builder: (context, provider, _) {
+        final preview = WidgetSyncService.pick(provider.items);
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Supaya pengingat tidak telat', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    if (_checking)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Center(child: CircularProgressIndicator(semanticsLabel: 'Memeriksa izin')),
+                      )
+                    else ...[
+                      _CheckRow(
+                        icon: Icons.notifications_outlined,
+                        title: 'Izin notifikasi',
+                        ok: _notificationsOn,
+                        okText: 'Aktif',
+                        problemText: 'Mati. Pengingat tidak akan muncul sama sekali.',
+                        actionLabel: 'Izinkan',
+                        onAction: _askNotifications,
+                      ),
+                      if (_isAndroid)
+                        _CheckRow(
+                          icon: Icons.alarm_on_outlined,
+                          title: 'Alarm tepat waktu',
+                          ok: _exactAllowed,
+                          okText: 'Diizinkan',
+                          problemText: 'Belum diizinkan. Notifikasi bisa terlambat beberapa menit.',
+                          actionLabel: 'Buka pengaturan',
+                          onAction: _askExact,
+                        ),
+                      if (_isAndroid)
+                        _CheckRow(
+                          icon: Icons.battery_saver_outlined,
+                          title: 'Penghemat baterai',
+                          ok: _saverOn == null ? null : !_saverOn!,
+                          okText: 'Mati',
+                          problemText: 'Menyala. Sebagian HP menunda notifikasi saat mode ini aktif.',
+                        ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _sendTest,
+                          icon: const Icon(Icons.send_outlined),
+                          label: const Text('Kirim notifikasi tes'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Widget layar utama', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text(
+                      _isAndroid
+                          ? 'Tekan lama layar utama HP, pilih Widget, lalu cari IngatIn. Widget menampilkan ${WidgetSyncService.maxRows} pengingat terdekat yang belum selesai:'
+                          : 'Widget layar utama baru tersedia untuk Android.',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: preview.isEmpty
+                          ? Text('Tidak ada pengingat aktif. Widget akan tampil kosong.', style: TextStyle(color: scheme.onSurfaceVariant))
+                          : Column(
+                              children: preview
+                                  .map((item) => Padding(
+                                        padding: const EdgeInsets.symmetric(vertical: 4),
+                                        child: Row(
+                                          children: [
+                                            Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                            const SizedBox(width: 8),
+                                            Text(WidgetSyncService.timeLabel(item), style: TextStyle(color: status.info, fontWeight: FontWeight.w700)),
+                                          ],
+                                        ),
+                                      ))
+                                  .toList(),
+                            ),
+                    ),
+                    if (_isAndroid) ...[
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: () => _syncWidget(provider),
+                        icon: const Icon(Icons.sync),
+                        label: const Text('Perbarui widget sekarang'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CheckRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final bool? ok;
+  final String okText;
+  final String problemText;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  const _CheckRow({
+    required this.icon,
+    required this.title,
+    required this.ok,
+    required this.okText,
+    required this.problemText,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final (text, color, mark) = switch (ok) {
+      true => (okText, status.success, Icons.check_circle),
+      false => (problemText, status.warning, Icons.warning_amber_rounded),
+      null => ('Tidak bisa dicek di perangkat ini', scheme.onSurfaceVariant, Icons.help_outline),
+    };
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(padding: const EdgeInsets.only(top: 2), child: Icon(mark, size: 16, color: color)),
+          const SizedBox(width: 4),
+          Expanded(child: Text(text, style: TextStyle(color: color))),
+        ],
+      ),
+      trailing: ok == false && onAction != null
+          ? TextButton(onPressed: onAction, child: Text(actionLabel!))
+          : null,
+    );
+  }
+}
