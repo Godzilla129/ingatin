@@ -1,9 +1,11 @@
 name: Rilis APK
 
-# Push a tag like v1.5 to build, sign, and publish IngatIn.apk to GitHub Releases.
+# Push a tag like v1.5, or publish a release for it, to build, sign, and attach IngatIn.apk.
 on:
   push:
     tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
