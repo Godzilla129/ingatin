@@ -1,0 +1,8 @@
+// Cloudflare Workers Builds deploys site/ as a static page (ingatin.codeinhub.my.id).
+{
+  "name": "ingatin",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./site"
+  }
+}
