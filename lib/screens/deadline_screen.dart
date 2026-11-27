@@ -8,6 +8,7 @@ import '../providers/reminder_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_text.dart';
 import '../widgets/focus_card.dart';
+import '../widgets/health_banner.dart';
 import '../widgets/reminder_actions.dart';
 import '../widgets/reminder_card.dart';
 
@@ -51,7 +52,7 @@ class _DeadlineScreenState extends State<DeadlineScreen> {
               item: item,
               showDate: true,
               header: _DeadlineHeader(item: item),
-              onToggle: () => provider.toggleCompleted(item),
+              onToggle: () => toggleWithFeedback(context, item),
               onEdit: () => openReminderSheet(context, item: item),
               onDelete: () => deleteWithUndo(context, item),
               onSnooze: () => provider.snooze(item),
@@ -60,6 +61,7 @@ class _DeadlineScreenState extends State<DeadlineScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
           children: [
+            const HealthBanner(),
             FocusCard(
               label: 'Deadline terdekat',
               item: next,
@@ -85,7 +87,11 @@ class _DeadlineScreenState extends State<DeadlineScreen> {
               ),
               ...section.items.map(card),
             ],
-            CompletedSection(items: provider.completedDeadlines(), itemBuilder: card),
+            CompletedSection(
+              items: provider.completedDeadlines(),
+              itemBuilder: card,
+              onClear: () => confirmClearCompleted(context, ReminderType.deadline, provider.completedDeadlines().length),
+            ),
           ],
         );
       },

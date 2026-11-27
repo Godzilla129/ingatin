@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../models/reminder_item.dart';
+import '../services/app_settings.dart';
+import '../utils/recurrence.dart';
 import '../theme/app_theme.dart';
 
 class ReminderCard extends StatelessWidget {
@@ -99,6 +101,14 @@ class ReminderCard extends StatelessWidget {
                             children: [
                               _Tag(text: when, background: scheme.primaryContainer, foreground: scheme.onPrimaryContainer),
                               _Tag(text: item.priority, background: status.tint(priorityColor), foreground: priorityColor),
+                              if (item.isRepeating)
+                                _Tag(text: repeatLabel(item), background: scheme.secondaryContainer, foreground: scheme.onSecondaryContainer),
+                              if (item.subtasks.isNotEmpty)
+                                _Tag(
+                                  text: '${item.subtasksDone}/${item.subtasks.length} sub-tugas',
+                                  background: item.subtasksDone == item.subtasks.length ? status.tint(status.success) : scheme.surfaceContainerHighest,
+                                  foreground: item.subtasksDone == item.subtasks.length ? status.success : scheme.onSurface,
+                                ),
                             ],
                           ),
                           const SizedBox(height: 8),
@@ -132,7 +142,7 @@ class ReminderCard extends StatelessWidget {
                     ),
                   ),
                   if (!item.isCompleted)
-                    IconButton(onPressed: onSnooze, tooltip: 'Ingatkan lagi 15 menit', icon: const Icon(Icons.snooze_outlined)),
+                    IconButton(onPressed: onSnooze, tooltip: 'Ingatkan lagi ${AppSettings.current.snoozeMinutes} menit', icon: const Icon(Icons.snooze_outlined)),
                 ],
               ),
             ),

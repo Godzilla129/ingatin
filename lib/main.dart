@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'providers/health_provider.dart';
 import 'providers/reminder_provider.dart';
 import 'providers/theme_provider.dart';
 import 'screens/main_navigation.dart';
@@ -39,6 +40,7 @@ class IngatInApp extends StatefulWidget {
 class _IngatInAppState extends State<IngatInApp> with WidgetsBindingObserver {
   late final ThemeProvider themeProvider = widget.themeProvider;
   late final ReminderProvider reminderProvider;
+  final healthProvider = HealthProvider();
   final _dataChangedPort = ReceivePort();
   final _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -61,7 +63,8 @@ class _IngatInAppState extends State<IngatInApp> with WidgetsBindingObserver {
 
     themeProvider.addListener(_syncWidgetTheme);
     _syncWidgetTheme();
-    NotificationService.instance.requestPermissions();
+    healthProvider.onExactAlarmGranted = reminderProvider.rescheduleAll;
+    NotificationService.instance.requestPermissions().then((_) => healthProvider.refresh());
     reminderProvider.load();
     _openLaunchReminder();
   }
@@ -96,9 +99,10 @@ class _IngatInAppState extends State<IngatInApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !reminderProvider.isLoading) {
-      reminderProvider.reload();
-    }
+    if (state != AppLifecycleState.resumed) return;
+    // Permissions are changed in system settings, so look again whenever the user comes back.
+    healthProvider.refresh();
+    if (!reminderProvider.isLoading) reminderProvider.reload();
   }
 
   @override
@@ -116,6 +120,7 @@ class _IngatInAppState extends State<IngatInApp> with WidgetsBindingObserver {
       providers: [
         ChangeNotifierProvider.value(value: themeProvider),
         ChangeNotifierProvider.value(value: reminderProvider),
+        ChangeNotifierProvider.value(value: healthProvider),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, theme, _) => MaterialApp(

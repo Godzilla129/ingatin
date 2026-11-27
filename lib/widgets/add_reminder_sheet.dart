@@ -3,8 +3,11 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../models/reminder_item.dart';
+import '../models/subtask_item.dart';
 import '../providers/reminder_provider.dart';
+import '../services/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../utils/recurrence.dart';
 
 class AddReminderSheet extends StatefulWidget {
   final ReminderItem? item;
@@ -27,6 +30,12 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
   late bool _h1;
   late bool _h2;
   late bool _atDue;
+  late int _lead;
+  late String _repeat;
+  late Set<int> _repeatDays;
+  DateTime? _repeatUntil;
+  late List<SubtaskItem> _subtasks;
+  final _newSubtask = TextEditingController();
   bool _saving = false;
 
   bool get _isEdit => widget.item != null;
@@ -47,13 +56,35 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
     _h1 = item?.reminderH1 ?? true;
     _h2 = item?.reminder2H ?? true;
     _atDue = item?.reminderAtDue ?? true;
+    _lead = item?.leadMinutes ?? 0;
+    _repeat = item?.repeat ?? Repeat.none;
+    _repeatDays = {...?item?.repeatDays};
+    _repeatUntil = item?.repeatUntil;
+    _subtasks = [...?item?.subtasks];
   }
 
   @override
   void dispose() {
     _title.dispose();
     _notes.dispose();
+    _newSubtask.dispose();
     super.dispose();
+  }
+
+  static const _leadChoices = {0: 'Tepat waktu', 10: '10 menit', 30: '30 menit', 60: '1 jam'};
+  static const _repeatChoices = {
+    Repeat.none: 'Tidak',
+    Repeat.daily: 'Setiap hari',
+    Repeat.weekdays: 'Hari kerja',
+    Repeat.weekly: 'Pilih hari',
+    Repeat.monthly: 'Setiap bulan',
+  };
+
+  void _addSubtask() {
+    final title = _newSubtask.text.trim();
+    if (title.isEmpty) return;
+    setState(() => _subtasks.add(SubtaskItem(title: title)));
+    _newSubtask.clear();
   }
 
   static const _quickDays = {'Hari ini': 0, 'Besok': 1, 'Lusa': 2, 'Minggu depan': 7};
@@ -121,10 +152,13 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: _priority,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Prioritas',
-                  helperText: 'Prioritas tinggi berbunyi seperti alarm',
-                  border: OutlineInputBorder(),
+                  helperText: AppSettings.current.alarmScope == AlarmScope.all
+                      ? 'Semua pengingat berbunyi seperti alarm. Tinggi tetap berbunyi saat jam sunyi.'
+                      : 'Hanya prioritas tinggi yang berbunyi seperti alarm.',
+                  helperMaxLines: 2,
+                  border: const OutlineInputBorder(),
                 ),
                 items: const ['Tinggi', 'Sedang', 'Rendah']
                     .map((value) => DropdownMenuItem(value: value, child: Text(value)))
@@ -162,12 +196,112 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Waktu ini sudah lewat, jadi tidak ada notifikasi yang akan muncul.',
+                    _repeat == Repeat.none
+                        ? 'Waktu ini sudah lewat, jadi tidak ada notifikasi yang akan muncul.'
+                        : 'Waktu ini sudah lewat, jadi pengingat mulai dari jadwal ulang berikutnya.',
                     style: TextStyle(color: StatusColors.of(context).warning),
                   ),
                 ),
+              if (!_isDeadline) ...[
+                Text('Ingatkan', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: _leadChoices.entries
+                      .map((entry) => ChoiceChip(
+                            label: Text(entry.key == 0 ? entry.value : '${entry.value} sebelumnya'),
+                            selected: _lead == entry.key,
+                            onSelected: (_) => setState(() => _lead = entry.key),
+                          ))
+                      .toList(),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Text('Ulangi', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: _repeatChoices.entries
+                    .map((entry) => ChoiceChip(
+                          label: Text(entry.value),
+                          selected: _repeat == entry.key,
+                          onSelected: (_) => setState(() {
+                            _repeat = entry.key;
+                            if (_repeat == Repeat.weekly && _repeatDays.isEmpty) _repeatDays = {_date.weekday};
+                          }),
+                        ))
+                    .toList(),
+              ),
+              if (_repeat == Repeat.weekly) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: dayShort.entries
+                      .map((entry) => FilterChip(
+                            label: Text(entry.value),
+                            selected: _repeatDays.contains(entry.key),
+                            onSelected: (on) => setState(() {
+                              if (on) {
+                                _repeatDays.add(entry.key);
+                              } else if (_repeatDays.length > 1) {
+                                _repeatDays.remove(entry.key);
+                              }
+                            }),
+                          ))
+                      .toList(),
+                ),
+              ],
+              if (_repeat != Repeat.none)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.event_busy_outlined),
+                  title: const Text('Berhenti mengulang'),
+                  subtitle: Text(_repeatUntil == null
+                      ? 'Tidak pernah'
+                      : 'Setelah ${DateFormat('d MMMM y', 'id_ID').format(_repeatUntil!)}'),
+                  onTap: _pickRepeatUntil,
+                  trailing: _repeatUntil == null
+                      ? null
+                      : IconButton(
+                          tooltip: 'Hapus tanggal berhenti',
+                          icon: const Icon(Icons.close),
+                          onPressed: () => setState(() => _repeatUntil = null),
+                        ),
+                ),
               if (_isDeadline) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
+                Text('Sub-tugas (opsional)', style: Theme.of(context).textTheme.titleSmall),
+                for (var i = 0; i < _subtasks.length; i++)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    leading: Icon(
+                      _subtasks[i].isCompleted ? Icons.check_circle : Icons.radio_button_unchecked,
+                      color: _subtasks[i].isCompleted ? StatusColors.of(context).success : scheme.onSurfaceVariant,
+                    ),
+                    title: Text(_subtasks[i].title),
+                    trailing: IconButton(
+                      tooltip: 'Hapus sub-tugas',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() => _subtasks.removeAt(i)),
+                    ),
+                  ),
+                TextField(
+                  controller: _newSubtask,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _addSubtask(),
+                  decoration: InputDecoration(
+                    hintText: 'Contoh: Cari referensi',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    suffixIcon: IconButton(tooltip: 'Tambah sub-tugas', icon: const Icon(Icons.add), onPressed: _addSubtask),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Text('Ingatkan saya', style: Theme.of(context).textTheme.titleSmall),
                 CheckboxListTile(contentPadding: EdgeInsets.zero, value: _h3, title: const Text('3 hari sebelum'), onChanged: (v) => setState(() => _h3 = v ?? false)),
                 CheckboxListTile(contentPadding: EdgeInsets.zero, value: _h1, title: const Text('1 hari sebelum'), onChanged: (v) => setState(() => _h1 = v ?? false)),
@@ -204,6 +338,16 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
     if (value != null) setState(() => _date = value);
   }
 
+  Future<void> _pickRepeatUntil() async {
+    final value = await showDatePicker(
+      context: context,
+      initialDate: _repeatUntil ?? _date.add(const Duration(days: 30)),
+      firstDate: _date,
+      lastDate: _date.add(const Duration(days: 365 * 3)),
+    );
+    if (value != null) setState(() => _repeatUntil = value);
+  }
+
   Future<void> _pickTime() async {
     final value = await showTimePicker(context: context, initialTime: _time);
     if (value != null) setState(() => _time = value);
@@ -218,8 +362,10 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
     final scheduled = _scheduled;
     final timeChanged = original != null && original.scheduledAt != scheduled;
     final notes = _notes.text.trim();
+    // A subtask typed but not yet added with the + button is still meant to be saved.
+    if (_isDeadline) _addSubtask();
 
-    final item = ReminderItem(
+    var item = ReminderItem(
       id: original?.id,
       title: _title.text.trim(),
       notes: notes.isEmpty ? null : notes,
@@ -233,7 +379,18 @@ class _AddReminderSheetState extends State<AddReminderSheet> {
       reminderH1: _h1,
       reminder2H: _h2,
       reminderAtDue: _atDue,
+      leadMinutes: _isDeadline ? 0 : _lead,
+      repeat: _repeat,
+      repeatDays: _repeat == Repeat.weekly ? (_repeatDays.toList()..sort()) : const [],
+      repeatUntil: _repeat == Repeat.none ? null : _repeatUntil,
+      subtasks: _isDeadline ? _subtasks : const [],
+      completedAt: original?.completedAt,
     );
+    // A repeating reminder set in the past starts from its next occurrence, so it still rings.
+    if (item.isRepeating && !item.isCompleted && !scheduled.isAfter(DateTime.now())) {
+      final next = nextOccurrence(item, DateTime.now());
+      if (next != null) item = item.copyWith(scheduledAt: next);
+    }
 
     setState(() => _saving = true);
     try {

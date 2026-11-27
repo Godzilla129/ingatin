@@ -7,6 +7,7 @@ import '../models/reminder_item.dart';
 import '../providers/reminder_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/focus_card.dart';
+import '../widgets/health_banner.dart';
 import '../widgets/reminder_actions.dart';
 import '../widgets/reminder_card.dart';
 
@@ -48,7 +49,7 @@ class _TodayScreenState extends State<TodayScreen> {
               key: ValueKey(item.id),
               item: item,
               showDate: showDate,
-              onToggle: () => provider.toggleCompleted(item),
+              onToggle: () => toggleWithFeedback(context, item),
               onEdit: () => openReminderSheet(context, item: item),
               onDelete: () => deleteWithUndo(context, item),
               onSnooze: () => provider.snooze(item),
@@ -57,6 +58,7 @@ class _TodayScreenState extends State<TodayScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
           children: [
+            const HealthBanner(),
             FocusCard(
               label: 'Berikutnya',
               item: next,
@@ -89,6 +91,7 @@ class _TodayScreenState extends State<TodayScreen> {
             CompletedSection(
               items: provider.completedActivities(),
               itemBuilder: (item) => card(item, showDate: true),
+              onClear: () => confirmClearCompleted(context, ReminderType.today, provider.completedActivities().length),
             ),
           ],
         );
