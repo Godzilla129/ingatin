@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../models/reminder_item.dart';
 import '../providers/reminder_provider.dart';
 import '../providers/theme_provider.dart';
+import '../services/update_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/ingatin_logo.dart';
 import '../widgets/reminder_actions.dart';
 import '../widgets/reminder_search.dart';
@@ -21,6 +23,30 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int index = 0;
+  UpdateInfo? _update;
+  bool _updateDismissed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkUpdate();
+  }
+
+  Future<void> _checkUpdate() async {
+    final info = await UpdateService.instance.checkForUpdate();
+    if (!mounted || info == null) return;
+    setState(() => _update = info);
+  }
+
+  Future<void> _openUpdateWebsite() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final opened = await UpdateService.openDownloadPage();
+    if (!opened && mounted) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Gagal membuka website. Buka ${UpdateService.downloadUrl} di browser.'),
+      ));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -111,9 +137,90 @@ class _MainNavigationState extends State<MainNavigation> {
         ),
       );
     }
-    return IndexedStack(
-      index: index,
-      children: const [TodayScreen(), DeadlineScreen(), SettingsScreen()],
+    return Column(
+      children: [
+        if (_update != null && !_updateDismissed)
+          _UpdateBanner(
+            info: _update!,
+            onUpdate: _openUpdateWebsite,
+            onDismiss: () => setState(() => _updateDismissed = true),
+          ),
+        Expanded(
+          child: IndexedStack(
+            index: index,
+            children: const [TodayScreen(), DeadlineScreen(), SettingsScreen()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _UpdateBanner extends StatelessWidget {
+  final UpdateInfo info;
+  final VoidCallback onUpdate;
+  final VoidCallback onDismiss;
+
+  const _UpdateBanner({
+    required this.info,
+    required this.onUpdate,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final visual = AppVisualStyle.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+      child: Material(
+        color: scheme.primaryContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(visual.cardRadius),
+          side: BorderSide(color: scheme.primary, width: visual.borderWidth),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          child: Row(
+            children: [
+              Icon(Icons.system_update_alt, color: scheme.onPrimaryContainer),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Update tersedia (${info.latestVersion})',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontFamily: visual.headingFont,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                    Text(
+                      'Versi baru IngatIn sudah bisa diunduh.',
+                      style: TextStyle(fontSize: 12, color: scheme.onPrimaryContainer),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton(
+                onPressed: onUpdate,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  minimumSize: const Size(0, 36),
+                ),
+                child: const Text('Update'),
+              ),
+              IconButton(
+                onPressed: onDismiss,
+                tooltip: 'Tutup',
+                icon: Icon(Icons.close, size: 18, color: scheme.onPrimaryContainer),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

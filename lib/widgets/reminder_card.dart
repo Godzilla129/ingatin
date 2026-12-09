@@ -31,6 +31,7 @@ class ReminderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final status = StatusColors.of(context);
+    final visual = AppVisualStyle.of(context);
     final priorityColor = status.forPriority(item.priority);
     final when = showDate
         ? DateFormat('EEE d MMM · HH:mm', 'id_ID').format(item.scheduledAt)
@@ -64,7 +65,7 @@ class ReminderCard extends StatelessWidget {
         ),
         child: Card(
           child: InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(visual.cardRadius),
             onTap: onEdit,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
@@ -116,6 +117,7 @@ class ReminderCard extends StatelessWidget {
                             item.title,
                             style: TextStyle(
                               fontSize: 16,
+                              fontFamily: visual.headingFont,
                               fontWeight: FontWeight.w700,
                               decoration: item.isCompleted ? TextDecoration.lineThrough : null,
                             ),
@@ -163,6 +165,7 @@ class _SwipeBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final visual = AppVisualStyle.of(context);
     final onColor = ThemeData.estimateBrightnessForColor(color) == Brightness.dark ? Colors.white : Colors.black;
     final content = [
       Icon(icon, color: onColor),
@@ -172,7 +175,7 @@ class _SwipeBackground extends StatelessWidget {
     return Container(
       alignment: alignment,
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(visual.cardRadius)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: alignment == Alignment.centerLeft ? content : content.reversed.toList(),
@@ -190,9 +193,10 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final visual = AppVisualStyle.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(visual.tagRadius)),
       child: Text(text, style: TextStyle(color: foreground, fontWeight: FontWeight.w700, fontSize: 13)),
     );
   }

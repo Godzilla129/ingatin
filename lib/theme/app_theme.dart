@@ -78,10 +78,76 @@ class StatusColors extends ThemeExtension<StatusColors> {
   }
 }
 
+@immutable
+class AppVisualStyle extends ThemeExtension<AppVisualStyle> {
+  final double cardRadius;
+  final double focusRadius;
+  final double tagRadius;
+  final double borderWidth;
+  final String? headingFont;
+  final bool isGame;
+
+  const AppVisualStyle({
+    this.cardRadius = 16,
+    this.focusRadius = 20,
+    this.tagRadius = 8,
+    this.borderWidth = 1,
+    this.headingFont,
+    this.isGame = false,
+  });
+
+  factory AppVisualStyle.fromColor(AppColor color) => AppVisualStyle(
+    cardRadius: color.cardRadius,
+    focusRadius: color.focusRadius,
+    tagRadius: color.tagRadius,
+    borderWidth: color.borderWidth,
+    headingFont: color.headingFont,
+    isGame: color.isGame,
+  );
+
+  static const fallback = AppVisualStyle();
+
+  static AppVisualStyle of(BuildContext context) =>
+      Theme.of(context).extension<AppVisualStyle>() ?? fallback;
+
+  @override
+  AppVisualStyle copyWith({
+    double? cardRadius,
+    double? focusRadius,
+    double? tagRadius,
+    double? borderWidth,
+    String? headingFont,
+    bool? isGame,
+  }) {
+    return AppVisualStyle(
+      cardRadius: cardRadius ?? this.cardRadius,
+      focusRadius: focusRadius ?? this.focusRadius,
+      tagRadius: tagRadius ?? this.tagRadius,
+      borderWidth: borderWidth ?? this.borderWidth,
+      headingFont: headingFont ?? this.headingFont,
+      isGame: isGame ?? this.isGame,
+    );
+  }
+
+  @override
+  AppVisualStyle lerp(AppVisualStyle? other, double t) {
+    if (other == null) return this;
+    return AppVisualStyle(
+      cardRadius: cardRadius + (other.cardRadius - cardRadius) * t,
+      focusRadius: focusRadius + (other.focusRadius - focusRadius) * t,
+      tagRadius: tagRadius + (other.tagRadius - tagRadius) * t,
+      borderWidth: borderWidth + (other.borderWidth - borderWidth) * t,
+      headingFont: t < 0.5 ? headingFont : other.headingFont,
+      isGame: t < 0.5 ? isGame : other.isGame,
+    );
+  }
+}
+
 class AppTheme {
   static ThemeData build(AppColor color, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     final p = color.of(brightness);
+    final visual = AppVisualStyle.fromColor(color);
     final scheme = ColorScheme.fromSeed(seedColor: p.primary, brightness: brightness).copyWith(
       primary: p.primary,
       onPrimary: p.onPrimary,
@@ -95,19 +161,33 @@ class AppTheme {
       outlineVariant: p.outline,
     );
     final base = dark ? StatusColors.dark : StatusColors.light;
+    final font = visual.headingFont;
+    TextTheme? textTheme;
+    if (font != null) {
+      final baseText = ThemeData(useMaterial3: true, colorScheme: scheme).textTheme;
+      textTheme = baseText.copyWith(
+        headlineLarge: baseText.headlineLarge?.copyWith(fontFamily: font),
+        headlineMedium: baseText.headlineMedium?.copyWith(fontFamily: font),
+        headlineSmall: baseText.headlineSmall?.copyWith(fontFamily: font),
+        titleLarge: baseText.titleLarge?.copyWith(fontFamily: font),
+        titleMedium: baseText.titleMedium?.copyWith(fontFamily: font),
+        titleSmall: baseText.titleSmall?.copyWith(fontFamily: font),
+      );
+    }
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      textTheme: textTheme,
       scaffoldBackgroundColor: p.background,
       // Info follows the theme; danger, warning and success keep their meaning in every theme.
-      extensions: [base.copyWith(info: p.primary)],
+      extensions: [base.copyWith(info: p.primary), visual],
       cardTheme: CardThemeData(
         color: p.surface,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: p.outline),
+          borderRadius: BorderRadius.circular(visual.cardRadius),
+          side: BorderSide(color: p.outline, width: visual.borderWidth),
         ),
       ),
       appBarTheme: AppBarTheme(
@@ -115,10 +195,12 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
         foregroundColor: p.text,
+        titleTextStyle: font == null ? null : TextStyle(fontFamily: font, color: p.text, fontSize: 20, fontWeight: FontWeight.w900),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: p.surface,
         indicatorColor: p.container,
+        indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(visual.tagRadius + 4)),
       ),
     );
   }

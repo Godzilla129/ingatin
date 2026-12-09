@@ -45,5 +45,26 @@ void main() {
     expect(AppColor.byName('ungu-tua'), AppColor.indigo);
     expect(AppColor.byName(null), AppColor.indigo);
     expect(AppColor.byName('peach'), AppColor.peach);
+    expect(AppColor.byName('cozy'), AppColor.cozy);
+    expect(AppColor.byName('pixel'), AppColor.pixel);
+    expect(AppColor.byName('rpg'), AppColor.rpg);
+    expect(AppColor.byName('arcade'), AppColor.arcade);
+  });
+
+  test('standard and game themes partition all AppColor values', () {
+    expect(AppColor.standardColors.length, 6);
+    expect(AppColor.gameThemes.length, 4);
+    expect(AppColor.standardColors.length + AppColor.gameThemes.length, AppColor.values.length);
+  });
+
+  test('AppTheme.build attaches AppVisualStyle matching the selected theme', () {
+    for (final color in AppColor.values) {
+      final theme = AppTheme.build(color, Brightness.light);
+      final visual = theme.extension<AppVisualStyle>();
+      expect(visual, isNotNull);
+      expect(visual!.isGame, color.isGame);
+      expect(visual.cardRadius, color.cardRadius);
+      expect(visual.headingFont, color.headingFont);
+    }
   });
 }

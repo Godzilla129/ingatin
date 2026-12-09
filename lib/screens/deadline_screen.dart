@@ -117,6 +117,7 @@ class _DeadlineHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = StatusColors.of(context);
+    final visual = AppVisualStyle.of(context);
     final relative = relativeTime(item.scheduledAt, completed: item.isCompleted);
     final color = status.forUrgency(relative.urgency);
     final offsets = item.isCompleted ? null : _offsets();
@@ -125,7 +126,7 @@ class _DeadlineHeader extends StatelessWidget {
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(color: status.tint(color), borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(color: status.tint(color), borderRadius: BorderRadius.circular(visual.tagRadius)),
           child: Text(relative.text, style: TextStyle(color: color, fontWeight: FontWeight.w800)),
         ),
         if (offsets != null) ...[

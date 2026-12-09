@@ -175,13 +175,161 @@ enum AppColor {
       muted: Color(0xFFC0D1DE),
       outline: Color(0xFF2C3D4B),
     ),
+  ),
+  cozy(
+    'Cozy Village',
+    subtitle: 'Santai & estetik',
+    isGame: true,
+    cardRadius: 20,
+    focusRadius: 24,
+    tagRadius: 12,
+    borderWidth: 1.5,
+    light: Palette(
+      primary: Color(0xFF37664F),
+      onPrimary: Color(0xFFFFFFFF),
+      container: Color(0xFFE2F0E8),
+      onContainer: Color(0xFF1F3D2E),
+      background: Color(0xFFFDF8F0),
+      surface: Color(0xFFFFFFFF),
+      text: Color(0xFF2F2421),
+      muted: Color(0xFF63514C),
+      outline: Color(0xFFE6D5C3),
+    ),
+    dark: Palette(
+      primary: Color(0xFF8CD1AE),
+      onPrimary: Color(0xFF112B1E),
+      container: Color(0xFF214031),
+      onContainer: Color(0xFFE2F0E8),
+      background: Color(0xFF171412),
+      surface: Color(0xFF231E1B),
+      text: Color(0xFFF7EFE8),
+      muted: Color(0xFFD4C4B8),
+      outline: Color(0xFF3F3630),
+    ),
+  ),
+  pixel(
+    'Retro Pixel',
+    subtitle: 'Klasik 8-bit',
+    isGame: true,
+    cardRadius: 4,
+    focusRadius: 4,
+    tagRadius: 2,
+    borderWidth: 2,
+    headingFont: 'monospace',
+    light: Palette(
+      primary: Color(0xFF2B5726),
+      onPrimary: Color(0xFFF4F9E9),
+      container: Color(0xFFCDE0A8),
+      onContainer: Color(0xFF0F380F),
+      background: Color(0xFFEBF3D8),
+      surface: Color(0xFFF7FBF0),
+      text: Color(0xFF0F380F),
+      muted: Color(0xFF2F522B),
+      outline: Color(0xFF306230),
+    ),
+    dark: Palette(
+      primary: Color(0xFF9BBC0F),
+      onPrimary: Color(0xFF0F260F),
+      container: Color(0xFF224622),
+      onContainer: Color(0xFFE4F2C2),
+      background: Color(0xFF0B190B),
+      surface: Color(0xFF132613),
+      text: Color(0xFFE8F5CC),
+      muted: Color(0xFFB7CF97),
+      outline: Color(0xFF356135),
+    ),
+  ),
+  rpg(
+    'RPG Quest',
+    subtitle: 'Papan misi',
+    isGame: true,
+    cardRadius: 10,
+    focusRadius: 12,
+    tagRadius: 6,
+    borderWidth: 1.5,
+    headingFont: 'serif',
+    light: Palette(
+      primary: Color(0xFF9A3412),
+      onPrimary: Color(0xFFFFFBF0),
+      container: Color(0xFFFBE4C4),
+      onContainer: Color(0xFF5C240E),
+      background: Color(0xFFFAF3E0),
+      surface: Color(0xFFFFFDF7),
+      text: Color(0xFF2E190C),
+      muted: Color(0xFF694A35),
+      outline: Color(0xFFD9BF96),
+    ),
+    dark: Palette(
+      primary: Color(0xFFF5B971),
+      onPrimary: Color(0xFF3A1A06),
+      container: Color(0xFF522E14),
+      onContainer: Color(0xFFFDEBD2),
+      background: Color(0xFF19120D),
+      surface: Color(0xFF261C14),
+      text: Color(0xFFFAF0E4),
+      muted: Color(0xFFD9C2AC),
+      outline: Color(0xFF4A3728),
+    ),
+  ),
+  arcade(
+    'Neon Arcade',
+    subtitle: 'Futuristik',
+    isGame: true,
+    cardRadius: 10,
+    focusRadius: 12,
+    tagRadius: 6,
+    borderWidth: 1.5,
+    headingFont: 'monospace',
+    light: Palette(
+      primary: Color(0xFF0E6B8A),
+      onPrimary: Color(0xFFFFFFFF),
+      container: Color(0xFFD4F4FF),
+      onContainer: Color(0xFF08384D),
+      background: Color(0xFFF0F9FC),
+      surface: Color(0xFFFFFFFF),
+      text: Color(0xFF0B1626),
+      muted: Color(0xFF42546E),
+      outline: Color(0xFFC2DFEC),
+    ),
+    dark: Palette(
+      primary: Color(0xFF38E8FF),
+      onPrimary: Color(0xFF061926),
+      container: Color(0xFF152B4A),
+      onContainer: Color(0xFFD4F4FF),
+      background: Color(0xFF090C16),
+      surface: Color(0xFF12182B),
+      text: Color(0xFFF0F6FF),
+      muted: Color(0xFFB8C7E0),
+      outline: Color(0xFF29375C),
+    ),
   );
 
-  const AppColor(this.label, {required this.light, required this.dark});
+  const AppColor(
+    this.label, {
+    required this.light,
+    required this.dark,
+    this.subtitle,
+    this.isGame = false,
+    this.cardRadius = 16,
+    this.focusRadius = 20,
+    this.tagRadius = 8,
+    this.borderWidth = 1,
+    this.headingFont,
+  });
 
   final String label;
+  final String? subtitle;
+  final bool isGame;
+  final double cardRadius;
+  final double focusRadius;
+  final double tagRadius;
+  final double borderWidth;
+  final String? headingFont;
   final Palette light;
   final Palette dark;
+
+  static List<AppColor> get standardColors => values.where((c) => !c.isGame).toList();
+  static List<AppColor> get gameThemes => values.where((c) => c.isGame).toList();
 
   Palette of(Brightness brightness) => brightness == Brightness.dark ? dark : light;
 

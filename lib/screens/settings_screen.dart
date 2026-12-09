@@ -9,8 +9,10 @@ import '../services/backup_service.dart';
 import '../services/battery_service.dart';
 import '../services/notification_service.dart';
 import '../services/system_service.dart';
+import '../services/update_service.dart';
 import '../services/widget_sync_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/help_center_sheet.dart';
 import '../widgets/theme_picker.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -22,6 +24,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _notifications = NotificationService.instance;
+  bool _checkingUpdate = false;
   bool? _saverOn;
   bool _busy = false;
 
@@ -58,6 +61,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
     messenger.showSnackBar(SnackBar(
       content: Text(ok ? 'Widget diperbarui.' : 'Widget belum tersedia di perangkat ini.'),
     ));
+  }
+
+  void _openHelpCenter() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => const HelpCenterSheet(),
+    );
+  }
+
+  Future<void> _checkUpdateManual() async {
+    if (_checkingUpdate) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _checkingUpdate = true);
+    final info = await UpdateService.instance.checkForUpdate();
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+    if (info == null) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text('IngatIn sudah versi terbaru (v${UpdateService.currentVersion}).'),
+      ));
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Update tersedia (${info.latestVersion})'),
+        content: Text(
+          info.releaseNotes.isEmpty
+              ? 'Versi terbaru IngatIn sudah tersedia di website unduhan.'
+              : info.releaseNotes,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Nanti'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              UpdateService.openDownloadPage();
+            },
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: const Text('Update sekarang'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _pickQuietTime(ReminderProvider provider, {required bool start}) async {
@@ -434,6 +487,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         label: const Text('Perbarui widget sekarang'),
                       ),
                     ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pusat bantuan & pembaruan',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 4),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.bug_report_outlined),
+                      title: const Text('Laporkan bug'),
+                      subtitle: Text(
+                        'Kirim kendala langsung ke email pembuat aplikasi.',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                      trailing: TextButton(onPressed: _openHelpCenter, child: const Text('Lapor')),
+                      onTap: _openHelpCenter,
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.system_update_alt),
+                      title: const Text('Pembaruan aplikasi'),
+                      subtitle: Text(
+                        'Versi saat ini: v${UpdateService.currentVersion}',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                      trailing: TextButton(
+                        onPressed: _checkingUpdate ? null : _checkUpdateManual,
+                        child: Text(_checkingUpdate ? 'Mengecek...' : 'Cek update'),
+                      ),
+                      onTap: _checkingUpdate ? null : _checkUpdateManual,
+                    ),
                   ],
                 ),
               ),

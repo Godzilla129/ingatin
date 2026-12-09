@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   check:
@@ -43,3 +44,9 @@ jobs:
             { grep -iE "error|failed|what went wrong|\.kt:|\.xml:" build.txt || true; } | head -40 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
+      - name: Upload APK uji coba
+        uses: actions/upload-artifact@v4
+        with:
+          name: IngatIn-test-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14

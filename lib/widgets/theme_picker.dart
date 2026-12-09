@@ -30,8 +30,29 @@ class ThemePicker extends StatelessWidget {
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
               childAspectRatio: 1.1,
-              children: AppColor.values
+              children: AppColor.standardColors
                   .map((color) => _Swatch(
+                        color: color,
+                        palette: color.of(brightness),
+                        selected: color == theme.color,
+                        onTap: () => theme.setColor(color),
+                      ))
+                  .toList(),
+            ),
+            const SizedBox(height: 18),
+            Text('Tema game', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text('Ubah warna, sudut kartu, dan gaya judul', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+            const SizedBox(height: 10),
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 2.05,
+              children: AppColor.gameThemes
+                  .map((color) => _GameSwatch(
                         color: color,
                         palette: color.of(brightness),
                         selected: color == theme.color,
@@ -122,6 +143,95 @@ class _Swatch extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GameSwatch extends StatelessWidget {
+  final AppColor color;
+  final Palette palette;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _GameSwatch({required this.color, required this.palette, required this.selected, required this.onTap});
+
+  IconData get _icon => switch (color) {
+    AppColor.cozy => Icons.eco_outlined,
+    AppColor.pixel => Icons.videogame_asset_outlined,
+    AppColor.rpg => Icons.shield_outlined,
+    AppColor.arcade => Icons.sports_esports_outlined,
+    _ => Icons.palette_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(color.cardRadius.clamp(4, 16).toDouble());
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Tema game ${color.label}',
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? scheme.primaryContainer : palette.background,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: selected ? scheme.primary : palette.outline,
+            width: selected ? 2 : color.borderWidth,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: palette.primary,
+                    borderRadius: BorderRadius.circular(color.tagRadius.clamp(2, 10).toDouble()),
+                  ),
+                  child: Icon(_icon, size: 18, color: palette.onPrimary),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        color.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontFamily: color.headingFont,
+                          fontWeight: FontWeight.w800,
+                          color: selected ? scheme.onPrimaryContainer : palette.text,
+                        ),
+                      ),
+                      if (color.subtitle != null)
+                        Text(
+                          color.subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: selected ? scheme.onPrimaryContainer : palette.muted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
