@@ -6,8 +6,10 @@ import '../models/reminder_item.dart';
 import '../providers/reminder_provider.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/recurrence.dart';
 import '../utils/time_text.dart';
 import '../widgets/add_reminder_sheet.dart';
+import '../widgets/reminder_actions.dart';
 
 // Opens when a notification is tapped or a high-priority alarm goes full screen.
 class ReminderFocusScreen extends StatefulWidget {
@@ -112,6 +114,8 @@ class _Details extends StatelessWidget {
           children: [
             _Pill(text: item.isDeadline ? 'Deadline' : 'Kegiatan', background: scheme.primaryContainer, foreground: scheme.onPrimaryContainer),
             _Pill(text: 'Prioritas ${item.priority.toLowerCase()}', background: status.tint(priorityColor), foreground: priorityColor),
+            if (item.isRepeating)
+              _Pill(text: repeatLabel(item), background: scheme.secondaryContainer, foreground: scheme.onSecondaryContainer),
           ],
         ),
         const SizedBox(height: 20),
@@ -124,12 +128,41 @@ class _Details extends StatelessWidget {
           const SizedBox(height: 20),
           Text(item.notes!, style: textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant)),
         ],
+        if (item.subtasks.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text(
+            'Sub-tugas ${item.subtasksDone}/${item.subtasks.length}',
+            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: item.subtasksDone / item.subtasks.length,
+              minHeight: 6,
+              semanticsLabel: 'Kemajuan sub-tugas',
+            ),
+          ),
+          for (var i = 0; i < item.subtasks.length; i++)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: item.subtasks[i].isCompleted,
+              onChanged: busy || item.isCompleted ? null : (_) => provider.toggleSubtask(item, i),
+              title: Text(
+                item.subtasks[i].title,
+                style: item.subtasks[i].isCompleted
+                    ? TextStyle(decoration: TextDecoration.lineThrough, color: scheme.onSurfaceVariant)
+                    : null,
+              ),
+            ),
+        ],
         const SizedBox(height: 40),
         if (!item.isCompleted) ...[
           SizedBox(
             height: 56,
             child: FilledButton.icon(
-              onPressed: busy ? null : () => run(() => provider.toggleCompleted(item)),
+              onPressed: busy ? null : () => run(() => toggleWithFeedback(context, item)),
               icon: const Icon(Icons.check),
               label: const Text('Tandai selesai', style: TextStyle(fontSize: 16)),
             ),
@@ -140,8 +173,25 @@ class _Details extends StatelessWidget {
             child: OutlinedButton.icon(
               onPressed: busy ? null : () => run(() => provider.snooze(item)),
               icon: const Icon(Icons.snooze),
-              label: const Text('Ingatkan lagi 15 menit', style: TextStyle(fontSize: 16)),
+              label: Text('Ingatkan lagi ${provider.settings.snoozeMinutes} menit', style: const TextStyle(fontSize: 16)),
             ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final minutes in const [5, 30, 60])
+                if (minutes != provider.settings.snoozeMinutes)
+                  ActionChip(
+                    label: Text(minutes == 60 ? '1 jam' : '$minutes menit'),
+                    onPressed: busy ? null : () => run(() => provider.snooze(item, Duration(minutes: minutes))),
+                  ),
+              ActionChip(
+                label: const Text('Besok 08.00'),
+                onPressed: busy ? null : () => run(() => provider.snooze(item, _untilTomorrowMorning())),
+              ),
+            ],
           ),
         ] else
           SizedBox(
@@ -169,6 +219,11 @@ class _Details extends StatelessWidget {
       ],
     );
   }
+}
+
+Duration _untilTomorrowMorning() {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day + 1, 8).difference(now);
 }
 
 class _Pill extends StatelessWidget {

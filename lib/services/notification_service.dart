@@ -9,13 +9,14 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/reminder_item.dart';
+import '../utils/recurrence.dart';
+import 'app_settings.dart';
 import 'db_service.dart';
 import 'widget_sync_service.dart';
 
 const dataChangedPortName = 'ingatin_data_changed';
 const _actionSnooze = 'SNOOZE';
 const _actionComplete = 'COMPLETE';
-const snoozeDuration = Duration(minutes: 15);
 
 // Android FLAG_INSISTENT: sound and vibration repeat until the user reacts.
 const _flagInsistent = 4;
@@ -25,6 +26,7 @@ const _flagInsistent = 4;
 Future<void> notificationActionBackground(NotificationResponse response) async {
   DartPluginRegistrant.ensureInitialized();
   await NotificationService.instance.prepareLocale();
+  await AppSettings.load();
   await NotificationService.instance.handleResponse(response);
   IsolateNameServer.lookupPortByName(dataChangedPortName)?.send(null);
 }
@@ -42,7 +44,7 @@ class NotificationService {
   // Channel sound and vibration are fixed once created, so new behaviour needs new channel ids.
   static final alarmChannel = AndroidNotificationChannel(
     'ingatin_alarm_v2',
-    'Alarm prioritas tinggi',
+    'Alarm pengingat',
     description: 'Berbunyi dan bergetar terus sampai kamu menanggapinya',
     importance: Importance.max,
     sound: const UriAndroidNotificationSound('content://settings/system/alarm_alert'),
@@ -56,6 +58,16 @@ class NotificationService {
     description: 'Pengingat kegiatan dan deadline, dengan getaran',
     importance: Importance.high,
     vibrationPattern: Int64List.fromList([0, 400, 200, 400]),
+  );
+
+  // Quiet hours: the notification still lands in the shade, just without sound or vibration.
+  static final quietChannel = AndroidNotificationChannel(
+    'ingatin_quiet_v1',
+    'Jam sunyi',
+    description: 'Pengingat yang jatuh di jam sunyi, tanpa bunyi dan getar',
+    importance: Importance.low,
+    playSound: false,
+    enableVibration: false,
   );
 
   static const _retiredChannels = ['ingatin_urgent', 'ingatin_normal'];
@@ -100,6 +112,7 @@ class NotificationService {
       }
       await androidPlugin.createNotificationChannel(alarmChannel);
       await androidPlugin.createNotificationChannel(reminderChannel);
+      await androidPlugin.createNotificationChannel(quietChannel);
     }
   }
 
@@ -127,6 +140,14 @@ class NotificationService {
 
   Future<bool?> requestExactAlarms() async => _android?.requestExactAlarmsPermission();
 
+  // True when the user switched off one of IngatIn's notification categories in system settings.
+  Future<bool?> channelsBlocked() async {
+    final channels = await _android?.getNotificationChannels();
+    if (channels == null) return null;
+    const ours = {'ingatin_alarm_v2', 'ingatin_reminder_v2'};
+    return channels.any((c) => ours.contains(c.id) && c.importance == Importance.none);
+  }
+
   Future<bool?> requestFullScreen() async => _android?.requestFullScreenIntentPermission();
 
   Future<void> showTestNotification() async {
@@ -152,8 +173,14 @@ class NotificationService {
     );
   }
 
-  NotificationDetails _details(ReminderItem item, String body, {required bool ringing}) {
-    final channel = ringing ? alarmChannel : reminderChannel;
+  NotificationDetails _details(String body, ReminderTone tone) {
+    final ringing = tone == ReminderTone.alarm;
+    final channel = switch (tone) {
+      ReminderTone.alarm => alarmChannel,
+      ReminderTone.reminder => reminderChannel,
+      ReminderTone.quiet => quietChannel,
+    };
+    final snoozeLabel = 'Tunda ${AppSettings.current.snoozeMinutes} menit';
     return NotificationDetails(
       android: AndroidNotificationDetails(
         channel.id,
@@ -164,8 +191,10 @@ class NotificationService {
         importance: channel.importance,
         // Android 7 and older have no channels and read these per notification.
         sound: channel.sound,
+        playSound: channel.playSound,
+        enableVibration: channel.enableVibration,
         vibrationPattern: channel.vibrationPattern,
-        priority: ringing ? Priority.max : Priority.high,
+        priority: ringing ? Priority.max : (tone == ReminderTone.quiet ? Priority.low : Priority.high),
         category: ringing ? AndroidNotificationCategory.alarm : AndroidNotificationCategory.reminder,
         audioAttributesUsage: ringing ? AudioAttributesUsage.alarm : AudioAttributesUsage.notification,
         visibility: NotificationVisibility.public,
@@ -174,9 +203,9 @@ class NotificationService {
         additionalFlags: ringing ? Int32List.fromList(const [_flagInsistent]) : null,
         // An unanswered alarm stops after 10 minutes; the reminder stays in the app as overdue.
         timeoutAfter: ringing ? const Duration(minutes: 10).inMilliseconds : null,
-        actions: const <AndroidNotificationAction>[
-          AndroidNotificationAction(_actionSnooze, 'Tunda 15 menit'),
-          AndroidNotificationAction(_actionComplete, 'Tandai selesai'),
+        actions: <AndroidNotificationAction>[
+          AndroidNotificationAction(_actionSnooze, snoozeLabel),
+          const AndroidNotificationAction(_actionComplete, 'Tandai selesai'),
         ],
       ),
       iOS: const DarwinNotificationDetails(
@@ -187,24 +216,39 @@ class NotificationService {
     );
   }
 
+  // Main moments ring as an alarm unless settings or quiet hours say otherwise; early nudges never ring.
+  static ReminderTone toneFor(ReminderItem item, DateTime time, {required bool mainMoment}) {
+    final settings = AppSettings.current;
+    final high = item.priority == 'Tinggi';
+    if (settings.isQuiet(time) && !high) return ReminderTone.quiet;
+    if (!mainMoment) return ReminderTone.reminder;
+    return settings.alarmScope == AlarmScope.all || high ? ReminderTone.alarm : ReminderTone.reminder;
+  }
+
   String _dueText(DateTime due) => DateFormat('EEE d MMM, HH:mm', 'id_ID').format(due);
 
   String _withNotes(String lead, String? notes) =>
       notes == null || notes.isEmpty ? lead : '$lead. $notes';
 
-  // Notification ids per reminder: id*10 (main / at due), +1 H-3, +2 H-1, +3 2 jam, +4 snooze.
+  // Notification ids per reminder: id*10 (main / at due), +1 H-3, +2 H-1, +3 2 jam, +4 snooze, +5 lead.
   Future<bool> scheduleReminder(ReminderItem item) async {
     final id = item.id;
     if (id == null) return true;
     await cancelReminder(id);
     if (item.isCompleted) return true;
 
-    final high = item.priority == 'Tinggi';
     final alarms = <int, (DateTime, String, bool)>{};
     final due = item.scheduledAt;
     final clock = DateFormat('HH:mm').format(due);
     if (!item.isDeadline) {
-      alarms[id * 10] = (due, _withNotes('Sekarang jam $clock', item.notes), high);
+      alarms[id * 10] = (due, _withNotes('Sekarang jam $clock', item.notes), true);
+      if (item.leadMinutes > 0) {
+        alarms[id * 10 + 5] = (
+          due.subtract(Duration(minutes: item.leadMinutes)),
+          _withNotes('Mulai ${_leadText(item.leadMinutes)} lagi, jam $clock', item.notes),
+          false,
+        );
+      }
     } else {
       if (item.reminderH3) {
         alarms[id * 10 + 1] = (due.subtract(const Duration(days: 3)), _withNotes('Tenggat 3 hari lagi, ${_dueText(due)}', item.notes), false);
@@ -216,17 +260,17 @@ class NotificationService {
         alarms[id * 10 + 3] = (due.subtract(const Duration(hours: 2)), _withNotes('Tenggat 2 jam lagi, jam $clock', item.notes), false);
       }
       if (item.reminderAtDue) {
-        alarms[id * 10] = (due, _withNotes('Tenggatnya sekarang', item.notes), high);
+        alarms[id * 10] = (due, _withNotes('Tenggatnya sekarang', item.notes), true);
       }
     }
     if (item.isSnoozed) {
-      alarms[id * 10 + 4] = (item.snoozedUntil!, _withNotes('Pengingat yang kamu tunda', item.notes), high);
+      alarms[id * 10 + 4] = (item.snoozedUntil!, _withNotes('Pengingat yang kamu tunda', item.notes), true);
     }
 
     final mode = await _scheduleMode();
     final now = DateTime.now();
     var allScheduled = true;
-    for (final MapEntry(key: notificationId, value: (time, body, ringing)) in alarms.entries) {
+    for (final MapEntry(key: notificationId, value: (time, body, mainMoment)) in alarms.entries) {
       if (!time.isAfter(now)) continue;
       try {
         await plugin.zonedSchedule(
@@ -234,7 +278,7 @@ class NotificationService {
           title: item.title,
           body: body,
           scheduledDate: tz.TZDateTime.from(time, tz.local),
-          notificationDetails: _details(item, body, ringing: ringing),
+          notificationDetails: _details(body, toneFor(item, time, mainMoment: mainMoment)),
           androidScheduleMode: mode,
           payload: 'r:$id',
         );
@@ -245,6 +289,8 @@ class NotificationService {
     }
     return allScheduled;
   }
+
+  String _leadText(int minutes) => minutes % 60 == 0 ? '${minutes ~/ 60} jam' : '$minutes menit';
 
   // Without the exact-alarm grant, exact scheduling throws; inexact can arrive minutes late but still arrives.
   Future<AndroidScheduleMode> _scheduleMode() async {
@@ -265,7 +311,7 @@ class NotificationService {
   }
 
   Future<void> cancelReminder(int id) async {
-    for (var offset = 0; offset <= 4; offset++) {
+    for (var offset = 0; offset <= 5; offset++) {
       await plugin.cancel(id: id * 10 + offset);
     }
   }
@@ -288,12 +334,14 @@ class NotificationService {
     if (item == null) return;
 
     if (response.actionId == _actionSnooze) {
-      final snoozed = item.copyWith(snoozedUntil: DateTime.now().add(snoozeDuration));
+      final snoozed = item.copyWith(snoozedUntil: DateTime.now().add(AppSettings.current.snooze));
       await DbService.instance.update(snoozed);
       await scheduleReminder(snoozed);
     } else if (response.actionId == _actionComplete) {
-      await DbService.instance.update(item.copyWith(isCompleted: true, snoozedUntil: null));
-      await cancelReminder(reminderId);
+      // Repeating reminders move to their next time and get their alarms back.
+      final done = completeOnce(item, DateTime.now());
+      await DbService.instance.update(done);
+      await scheduleReminder(done);
     } else {
       return;
     }
@@ -310,3 +358,5 @@ class NotificationService {
     instance.handleResponse(response).then((_) => instance.onDataChanged?.call());
   }
 }
+
+enum ReminderTone { alarm, reminder, quiet }

@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/reminder_item.dart';
+import '../services/app_settings.dart';
 import '../services/db_service.dart';
 import '../services/notification_service.dart';
 import '../services/widget_sync_service.dart';
+import '../utils/recurrence.dart';
 
 class ReminderSection {
   final String label;
@@ -27,12 +29,15 @@ class ReminderProvider extends ChangeNotifier {
   List<ReminderItem> items = [];
   bool isLoading = true;
   String? loadError;
+  AppSettings settings = AppSettings.current;
 
   Future<void> load() async {
     isLoading = true;
     loadError = null;
     notifyListeners();
     try {
+      settings = await AppSettings.load();
+      await _autoClean();
       items = await db.getAll();
     } catch (error) {
       debugPrint('Gagal membaca database: $error');
@@ -53,6 +58,38 @@ class ReminderProvider extends ChangeNotifier {
     } catch (error) {
       debugPrint('Gagal memuat ulang: $error');
     }
+  }
+
+  Future<void> _autoClean() async {
+    if (settings.autoCleanDays <= 0) return;
+    final cutoff = DateTime.now().subtract(Duration(days: settings.autoCleanDays));
+    for (final id in await db.deleteCompleted(finishedBefore: cutoff)) {
+      await notifications.cancelReminder(id);
+    }
+  }
+
+  Future<void> updateSettings(AppSettings next) async {
+    settings = next;
+    notifyListeners();
+    await next.save();
+    // Alarm scope, quiet hours and snooze label are baked into each scheduled notification.
+    await rescheduleAll();
+  }
+
+  // Title and notes, finished ones included.
+  List<ReminderItem> search(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final found = items.where((item) =>
+        item.title.toLowerCase().contains(q) ||
+        (item.notes?.toLowerCase().contains(q) ?? false) ||
+        item.subtasks.any((s) => s.title.toLowerCase().contains(q)));
+    final list = found.toList()
+      ..sort((a, b) {
+        if (a.isCompleted != b.isCompleted) return a.isCompleted ? 1 : -1;
+        return a.scheduledAt.compareTo(b.scheduledAt);
+      });
+    return list;
   }
 
   static DateTime _day(DateTime value) => DateTime(value.year, value.month, value.day);
@@ -158,12 +195,48 @@ class ReminderProvider extends ChangeNotifier {
     return scheduled;
   }
 
-  Future<void> toggleCompleted(ReminderItem item) async {
-    await update(item.copyWith(isCompleted: !item.isCompleted, snoozedUntil: null));
+  // A repeating reminder moves to its next time instead of closing; the caller gets the new item.
+  Future<ReminderItem> toggleCompleted(ReminderItem item) async {
+    final next = item.isCompleted
+        ? item.copyWith(isCompleted: false, completedAt: null)
+        : completeOnce(item, DateTime.now());
+    await update(next);
+    return next;
   }
 
-  Future<void> snooze(ReminderItem item) async {
-    await update(item.copyWith(snoozedUntil: DateTime.now().add(snoozeDuration)));
+  Future<void> snooze(ReminderItem item, [Duration? duration]) async {
+    await update(item.copyWith(snoozedUntil: DateTime.now().add(duration ?? settings.snooze)));
+  }
+
+  Future<void> toggleSubtask(ReminderItem item, int index) async {
+    final subtasks = [...item.subtasks];
+    subtasks[index] = subtasks[index].copyWith(isCompleted: !subtasks[index].isCompleted);
+    await update(item.copyWith(subtasks: subtasks));
+  }
+
+  // Returns how many were removed.
+  Future<int> clearCompleted(String type) async {
+    final ids = await db.deleteCompleted(type: type);
+    for (final id in ids) {
+      await notifications.cancelReminder(id);
+    }
+    items.removeWhere((item) => ids.contains(item.id));
+    notifyListeners();
+    await widgetSync.sync(items);
+    return ids.length;
+  }
+
+  Future<void> importBackup(List<ReminderItem> imported, {required bool replace}) async {
+    if (replace) {
+      for (final item in items) {
+        if (item.id != null) await notifications.cancelReminder(item.id!);
+      }
+    }
+    await db.importAll(imported, replace: replace);
+    items = await db.getAll();
+    notifyListeners();
+    await rescheduleAll();
+    await widgetSync.sync(items);
   }
 
   // The list changes first so a swiped Dismissible is gone before the next frame.

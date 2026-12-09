@@ -21,7 +21,7 @@ class UpdateService {
   static final UpdateService instance = UpdateService._();
 
   // Keep in sync with pubspec.yaml version (without +build).
-  static const currentVersion = '2.1.0';
+  static const currentVersion = '3.1.0';
   static const downloadUrl = 'https://ingatin.codeinhub.my.id';
   static const supportEmail = 'rahmadadib74@gmail.com';
   static const _releasesApi = 'https://api.github.com/repos/Godzilla129/ingatin/releases/latest';

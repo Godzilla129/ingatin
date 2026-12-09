@@ -9,6 +9,7 @@ import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ingatin_logo.dart';
 import '../widgets/reminder_actions.dart';
+import '../widgets/reminder_search.dart';
 import 'deadline_screen.dart';
 import 'settings_screen.dart';
 import 'today_screen.dart';
@@ -80,6 +81,12 @@ class _MainNavigationState extends State<MainNavigation> {
           ],
         ),
         actions: [
+          if (index != 2 && provider.items.isNotEmpty)
+            IconButton(
+              tooltip: 'Cari pengingat',
+              onPressed: () => showSearch(context: context, delegate: ReminderSearchDelegate()),
+              icon: const Icon(Icons.search),
+            ),
           IconButton(
             tooltip: isDark ? 'Mode terang' : 'Mode gelap',
             onPressed: () => theme.toggle(currentlyDark: isDark),
