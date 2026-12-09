@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/reminder_item.dart';
+import '../theme/app_theme.dart';
 import '../utils/time_text.dart';
 
 // The card at the top of each tab: the one thing that needs attention next.
@@ -24,12 +25,16 @@ class FocusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final visual = AppVisualStyle.of(context);
     final current = item;
     final onPrimary = scheme.onPrimary;
 
     return Material(
       color: scheme.primary,
-      borderRadius: BorderRadius.circular(20),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(visual.focusRadius),
+        side: visual.isGame ? BorderSide(color: scheme.outlineVariant, width: visual.borderWidth) : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: current == null ? null : onTap,
@@ -78,6 +83,7 @@ class ProgressFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onPrimary = Theme.of(context).colorScheme.onPrimary;
+    final visual = AppVisualStyle.of(context);
     final percent = total == 0 ? 0 : completed * 100 ~/ total;
     final text = total == 0
         ? 'Belum ada kegiatan untuk hari ini'
@@ -91,7 +97,7 @@ class ProgressFooter extends StatelessWidget {
         if (total > 0) ...[
           const SizedBox(height: 8),
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(visual.tagRadius),
             child: LinearProgressIndicator(
               value: completed / total,
               minHeight: 8,
